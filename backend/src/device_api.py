@@ -249,6 +249,7 @@ async def device_voice_handler(request):
     session.voice = accounts.account_voice(account_id) or str(preset.get('voice', ''))[:200]
     session.deepseek_model = str(os.getenv('DEEPSEEK_MODEL', 'deepseek-chat'))
     session.tts_engine = 'minimax' if preset.get('engine') == 'minimax' else 'fast'
+    session.persona = accounts.account_persona(account_id)
     # stable per-device session so history survives reconnects
     session.device_session_id = 'dev_' + record['device_id'].replace(':', '')
     session.session_id = session.device_session_id
