@@ -971,6 +971,7 @@ if (_bindBtn) {
 
 restoreTranscript();
 loadSettings();
+if (localStorage.getItem(K.account)) loadPersonaFromServer();
 // a missing key is surfaced by the banner at first launch, not by hijacking the tab
 </script>
 </body>
