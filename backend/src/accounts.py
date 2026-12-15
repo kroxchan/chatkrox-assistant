@@ -354,3 +354,19 @@ def set_account_voice(account_id, voice_id):
     accounts[account_id] = entry
     _save_json(ACCOUNTS, accounts)
     return True
+
+def account_persona(account_id):
+    """Per-account persona text shared by the web page and the ESP32."""
+    info = _load_json(ACCOUNTS, {}).get(account_id, {})
+    return str(info.get('persona', '') or '')
+
+
+def set_account_persona(account_id, persona):
+    accounts = _load_json(ACCOUNTS, {})
+    entry = accounts.get(account_id)
+    if entry is None:
+        return False
+    entry['persona'] = str(persona or '')[:4000]
+    accounts[account_id] = entry
+    _save_json(ACCOUNTS, accounts)
+    return True
