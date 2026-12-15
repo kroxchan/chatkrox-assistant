@@ -1,0 +1,23 @@
+build/
+managed_components/
+.cache/
+sdkconfig
+sdkconfig.old
+sdkconfig.*.old
+*.log
+*.bin
+*.elf
+*.map
+*.bak
+*.backup
+*~
+.DS_Store
+__pycache__/
+.env
+.env.*
+secrets/
+backups/
+flash-backups/
+nvs-dumps/
+# SPIFFS resources are versioned, not generated build images.
+!spiffs/**/*.bin

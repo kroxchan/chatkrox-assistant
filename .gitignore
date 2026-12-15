@@ -1,0 +1,7 @@
+/release-assets/
+/backups/
+/logs/
+**/.DS_Store
+**/.env
+**/.env.*
+**/__pycache__/
