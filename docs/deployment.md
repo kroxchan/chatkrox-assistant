@@ -3,10 +3,10 @@
 | 项目 | 当前实机版本 |
 | --- | --- |
 | 目标板 | Waveshare ESP32-S3-Touch-AMOLED-2.16（480×480，16 MiB Flash，PSRAM） |
-| 固件 | 首发候选标签 `device-v1.0.0`，ESP-IDF `v5.5.5`，固件内项目版本 `1` |
+| 固件 | 首发标签 `device-v1.0.0`，ESP-IDF `v5.5.5`，固件内项目版本 `1` |
 | 实机镜像 | ELF SHA-256 前缀 `f09f602fb`；应用镜像 SHA-256 `f059cd5e42f650f873f230ee8f6e4eff44b57ca173719ca74a8da4ae9076b591` |
 | 固件包 | `chatkrox-device-v1.0.0-esp32s3-amoled216.zip`，在首发 GitHub Release 提供 |
-| 生产后端 | `https://chatkrox.top:34173`；设备专用 VAD 已于 2026-12-16 上线，后端源码待维护者补交 |
+| 生产后端 | `https://chatkrox.top:34173`；设备专用 VAD 已于 2026-12-16 上线，服务源码和自建说明见 [`backend/`](../backend/) |
 
 发布包包含 bootloader、分区表、语音模型、应用和配套 SPIFFS，一共五个镜像。它以实际刷过的镜像为准；重新构建的二进制可能因构建时间或环境不同而出现不同摘要。
 
