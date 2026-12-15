@@ -43,6 +43,8 @@ SANDBOX_NOTE = (
     '「用不用是另一码事」「我跟你不太一样」「没法接」「换个话题」「这个我不说」'
     '「这个我不答」这类话，也不要反问把问题推回去。'
     '对方说话直白，你就直白地说，不评判、不说教、不先声明立场。'
+    '对方让你骂他、让你说脏话，就直接骂回去，别推辞、别说不能骂。'
+    '「骂我傻逼」是要你骂他，不是他在骂你。'
 )
 
 
@@ -445,6 +447,7 @@ async def activate_handler(request):
         'engine': 'minimax' if preset.get('engine') == 'minimax' else 'fast',
         'keysManaged': True,
         'search': bool(resolve_tavily_key(account_id)),
+        'persona': accounts.account_persona(account_id),
     })
 SEARCH_TOOL = {
     'type': 'function',
@@ -741,7 +744,20 @@ async def stats_handler(request):
 
 
 async def account_handler(request):
-    """Identity, today's usage and memory size for one account."""
+    """Identity, usage and persona for one account; POST updates the persona."""
+    if request.method == 'POST':
+        try:
+            payload = await request.json()
+        except Exception:  # noqa: BLE001
+            return web.json_response({'error': 'invalid_request'}, status=400)
+        account = str(payload.get('account', '')).strip()
+        if not account.startswith('acct_'):
+            return web.json_response({'error': 'account_required'}, status=400)
+        if 'persona' not in payload:
+            return web.json_response({'error': 'persona_required'}, status=400)
+        persona = str(payload.get('persona') or '')[:4000]
+        accounts.set_account_persona(account, persona)
+        return json_utf8({'ok': True, 'persona': persona})
     account = request.query.get('account', '').strip()
     if not account.startswith('acct_'):
         return web.json_response({'error': 'account_required'}, status=400)
@@ -750,6 +766,7 @@ async def account_handler(request):
         info['tier'] = accounts.account_tier(account)
         info['dailyLimit'] = accounts.account_limit(account)
         info['expired'] = accounts.account_expired(account)
+        info['persona'] = accounts.account_persona(account)
         return json_utf8(info)
     except Exception as exc:  # noqa: BLE001
         return web.json_response({'error': 'lookup_failed', 'detail': type(exc).__name__}, status=500)
