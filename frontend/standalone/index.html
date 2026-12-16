@@ -621,7 +621,36 @@ if (_activate) {
   };
 }
 const _newSession = $('newSession');
-if (_newSession) { _newSession.onclick = () => { localStorage.setItem(K.session, crypto.randomUUID()); transcript = []; localStorage.removeItem(TRANSCRIPT_KEY); document.getElementById('captions').innerHTML = '<div id="empty">点下面按钮开始，然后直接说话。</div>'; banner('已开始新会话，字幕和上下文都清空了'); }; }
+if (_newSession) {
+  _newSession.onclick = async () => {
+    const account = localStorage.getItem(K.account) || '';
+    const access = (localStorage.getItem('voice-ws:access') || '').trim();
+    if (account && access.length >= 32) {
+      try {
+        const res = await fetch('/account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+          body: JSON.stringify({ account, new_session: true })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        if (data.session) localStorage.setItem(K.session, data.session);
+      } catch (err) {
+        banner('新会话失败：' + (err.message || '未知'), true);
+        return;
+      }
+    } else {
+      localStorage.setItem(K.session, crypto.randomUUID());
+    }
+    transcript = [];
+    localStorage.removeItem(TRANSCRIPT_KEY);
+    _serverTranscriptSig = '';
+    const box = document.getElementById('captions');
+    if (box) box.innerHTML = '<div id="empty">点下面按钮开始，然后直接说话。</div>';
+    banner('已开启新会话，网页和 ESP32 的上下文都刷新了');
+    syncTranscriptFromServer(true);
+  };
+}
 // 清除本机 Key 的按钮已删除：Key 由服务端托管，本地不留存 }
 const _unlock = $('unlock');
 if (_unlock) { _unlock.onclick = async () => { try { if (playCtx) { await playCtx.resume(); } } catch (e) {} banner('已尝试恢复播放，请再听一次'); }; }
