@@ -61,9 +61,9 @@ pip install -e ".[livekit,whisper]"
 export VOICE_PUBLIC_MODE=1
 export VOICE_TRANSPORT=ws                    # 不启用 LiveKit 路径
 export VOICE_ACCESS_KEY=...                  # 48 位以上随机串
-export VOICE_API_HOST=chatkrox.top:34173
-export VOICE_EXTRA_HOSTS=chatkrox.top:34173,www.chatkrox.top:34173,voice.chatkrox.top:34173
-export VOICE_ALLOWED_ORIGINS=https://chatkrox.top:34173
+export VOICE_API_HOST=voice.example.com:8787
+export VOICE_EXTRA_HOSTS=voice.example.com:8787,www.voice.example.com:8787
+export VOICE_ALLOWED_ORIGINS=https://voice.example.com:8787
 export VOICE_PRESET_FILE=$PWD/../deploy/preset.json
 export VOICE_CODES_FILE=$PWD/../deploy/activation_codes.txt
 export VOICE_STATE_DIR=$PWD/../deploy/state
