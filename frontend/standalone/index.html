@@ -872,6 +872,7 @@ if (_factoryReset) {
     const accountLabel = document.getElementById('accountInfo')?.innerText.split('\n')[0] || '未激活';
     const typed = prompt(
       '这会清空这台设备的全部设置：激活状态、口令、人设、Key、会话。\n' +
+      '同时会让这个账号绑定的 ESP32 解绑并下线，之后要重新输入邀请码绑定。\n' +
       '当前账号：' + accountLabel + '\n\n' +
       '清空后要重新输入邀请码才能用。确认请输入「清空」两个字：');
     if (typed !== '清空') return;
@@ -888,6 +889,19 @@ if (_factoryReset) {
           body: JSON.stringify({ account, action: 'clear' })
         });
       } catch (e) { /* network failure should not block the local reset */ }
+    }
+    if (account) {
+      const access = (localStorage.getItem('voice-ws:access') || '').trim();
+      if (access.length >= 32) {
+        try {
+          await fetch('/account', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+            body: JSON.stringify({ account, disconnect_devices: true }),
+            keepalive: true
+          });
+        } catch (e) { /* offline reset still clears local state */ }
+      }
     }
     Object.keys(localStorage).forEach((key) => {
       if (key.startsWith('voice-ws:')) localStorage.removeItem(key);
