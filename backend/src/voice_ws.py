@@ -456,12 +456,15 @@ SEARCH_TOOL = {
         'name': 'web_search',
         'description': ('搜索互联网获取实时信息：新闻、天气、比分、价格、股价、上映时间、'
                         '人物近况、以及任何你不确定的最新事实。对方问到「现在/今天/最新/多少钱/谁赢了」'
-                        '这类问题时必须调用，不要凭记忆回答。query 要具体：带上年份月份或完整名词，'
-                        '例如「北京 12月9日 天气 气温」而不是「今天天气」。'),
+                        '这类问题时必须调用，不要凭记忆回答。query 要具体：带上真实日期或年份和完整名词，'
+                        '年份用系统提示里的当前时间，不要猜；例如「北京 12月16日 天气 气温」而不是「今天天气」。'
+                        '结果是带日期和来源的条目，优先相信更新更近、来源更权威的那条。'),
         'parameters': {
             'type': 'object',
             'properties': {
-                'query': {'type': 'string', 'description': '搜索关键词，简洁具体，例如「北京 明天 天气」'},
+                'query': {'type': 'string', 'description': '搜索关键词，简洁具体，带真实日期或完整名称'},
+                'time_range': {'type': 'string', 'enum': ['day', 'week', 'month', 'year'],
+                               'description': '可选。今天/现在/实时=day；最近/近期/本周=week；最新/本月=month。'},
             },
             'required': ['query'],
         },
@@ -514,47 +517,123 @@ async def _fetch(session, url, params):
 
 
 TAVILY_URL = 'https://api.tavily.com/search'
+DATE_RE = re.compile(r'(20\d{2})\s*[-年./]\s*(\d{1,2})\s*[-月./]\s*(\d{1,2})')
 
 
-async def tavily_search(query, api_key, limit=4):
+def _infer_time_range(query):
+    """Pick a Tavily freshness window from the wording of the query."""
+    q = query or ''
+    if re.search(r'今天|今日|现在|当前|实时|此刻|刚才|刚刚|today|now|live', q, re.I):
+        return 'day'
+    if re.search(r'昨天|昨日|本周|这周|最近|近期|recent|this week|yesterday', q, re.I):
+        return 'week'
+    if re.search(r'最新|本月|这个月|latest', q, re.I):
+        return 'month'
+    return ''
+
+
+def _extract_date(text):
+    """Newest YYYY-MM-DD mentioned in a snippet (title + content)."""
+    found = []
+    for match in DATE_RE.finditer(text or ''):
+        year, month, day = int(match.group(1)), int(match.group(2)), int(match.group(3))
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            found.append(f'{year:04d}-{month:02d}-{day:02d}')
+    return max(found) if found else ''
+
+
+def _filter_hits(results, limit):
+    """Drop obvious junk (score far below the top hit) but keep at least one hit."""
+    scored = []
+    for hit in results or []:
+        if not isinstance(hit, dict):
+            continue
+        try:
+            score = float(hit.get('score') or 0)
+        except (TypeError, ValueError):
+            score = 0.0
+        scored.append((hit, score))
+    if not scored:
+        return []
+    top = max(score for _, score in scored)
+    cutoff = max(0.15, top * 0.5)
+    kept = [hit for hit, score in scored if score >= cutoff]
+    if not kept:
+        kept = [hit for hit, _ in scored[:2]]
+    return kept[:limit]
+
+
+def _format_tavily_hits(hits, limit):
+    from urllib.parse import urlparse
+
+    lines = []
+    for hit in hits[:limit]:
+        title = str(hit.get('title', '')).strip()
+        body = str(hit.get('content', '')).strip().replace('\n', ' ')
+        if not title:
+            continue
+        url = str(hit.get('url', '')).strip()
+        domain = urlparse(url).netloc if url else ''
+        date = _extract_date(title + ' ' + body)
+        meta = '，'.join(x for x in (date, ('来源 ' + domain) if domain else '') if x)
+        head = f'- {title}' + (f'（{meta}）' if meta else '')
+        lines.append(head + (f'：{body[:900]}' if body else ''))
+    return lines
+
+
+async def tavily_search(query, api_key, limit=4, time_range=''):
     """Search via Tavily. Returns plain text, or '' when it fails."""
     if not api_key:
         return ''
-    payload = {
-        'api_key': api_key,
-        'query': query,
-        'search_depth': 'basic',
-        'max_results': max(1, min(8, limit)),
-        'include_answer': False,
-        'include_raw_content': False,
-    }
+    limit = max(1, min(8, limit))
+    wanted = (time_range or _infer_time_range(query) or '').strip().lower()
+    candidates = []
+    if wanted in ('day', 'week', 'month', 'year'):
+        candidates.append(wanted)
+        if wanted == 'day':
+            candidates.append('week')
+        if wanted in ('day', 'week'):
+            candidates.append('month')
+    candidates.append('')
+
+    items, used_range = [], ''
     try:
         async with ClientSession(timeout=ClientTimeout(total=12)) as session:
-            async with session.post(TAVILY_URL, json=payload) as response:
-                if response.status != 200:
-                    print(f'/voice tavily http {response.status}', flush=True)
-                    return ''
-                data = await response.json()
+            for candidate in candidates:
+                payload = {
+                    'api_key': api_key,
+                    'query': query,
+                    'search_depth': 'basic',
+                    'max_results': limit,
+                    'include_answer': False,
+                    'include_raw_content': False,
+                }
+                if candidate:
+                    payload['time_range'] = candidate
+                async with session.post(TAVILY_URL, json=payload) as response:
+                    if response.status != 200:
+                        print(f'/voice tavily http {response.status} range={candidate or "-"}', flush=True)
+                        continue
+                    data = await response.json()
+                kept = _filter_hits(data.get('results') or [], limit)
+                items = _format_tavily_hits(kept, limit)
+                if items:
+                    used_range = candidate
+                    break
     except Exception as exc:  # noqa: BLE001
         print(f'/voice tavily failed: {type(exc).__name__}', flush=True)
         return ''
-    items = []
-    for hit in (data.get('results') or [])[:limit]:
-        title = str(hit.get('title', '')).strip()
-        body = str(hit.get('content', '')).strip().replace('\n', ' ')
-        if title:
-            items.append(f'- {title}：{body[:900]}' if body else f'- {title}')
-    print(f'/voice search tavily q={query!r} hits={len(items)}', flush=True)
+    print(f'/voice search tavily q={query!r} range={used_range or "-"} hits={len(items)}', flush=True)
     return '\n'.join(items)
 
 
-async def web_search(query, limit=4, tavily_key=""):
+async def web_search(query, limit=4, tavily_key="", time_range=""):
     """Baidu first (best Chinese coverage), Bing as the fallback."""
     query = (query or '').strip()[:200]
     if not query:
         return '（搜索词为空）'
     if tavily_key:
-        hit = await tavily_search(query, tavily_key, limit)
+        hit = await tavily_search(query, tavily_key, limit, time_range)
         if hit:
             return hit
         print('/voice tavily empty, falling back to scrape', flush=True)
@@ -1128,6 +1207,11 @@ class Session:
         memory_note = memory_block(self.account)
         system_text = ((self.persona + '\n' if self.persona else '')
                        + SANDBOX_NOTE + SYSTEM_PROMPT)
+        now = time.localtime()
+        weekday = '一二三四五六日'[now.tm_wday]
+        system_text += ('\n当前时间：' + time.strftime('%Y年%m月%d日 %H:%M', now)
+                        + ' 星期' + weekday + '（北京时间）。'
+                        '搜索时按这个时间判断今天、最近、最新，不要用旧年份。')
         if memory_note:
             system_text += '\n' + memory_note
         if self.tool_log:
@@ -1246,7 +1330,8 @@ class Session:
                                     answer = '（没查到相关记录）'
                             print(f'/voice history q={args.get("query")!r}', flush=True)
                         else:
-                            answer = await web_search(str(args.get('query', '')), 4, self.tavily_key)
+                            answer = await web_search(str(args.get('query', '')), 4, self.tavily_key,
+                                              str(args.get('time_range') or ''))
                         messages.append({'role': 'tool',
                                          'tool_call_id': slot['id'] or f'call_{index}',
                                          'content': answer})
