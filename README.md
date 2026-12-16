@@ -1,6 +1,6 @@
 # Chatkrox Assistant
 
-Chatkrox 是一个实时语音助手：网页、安卓 App 和 ESP32 桌面设备用**同一个账号**聊天，共享会话上下文、记忆、人设和用量。
+Chatkrox 是一个实时语音助手：网页/安卓 App 和 ESP32 桌面设备用**同一个账号**聊天，共享会话上下文、记忆、人设和用量。
 
 <p align="center">
   <img src="docs/images/chatkrox-devices.jpg" alt="两台 Chatkrox ESP32-S3 开发板实机" width="620">
