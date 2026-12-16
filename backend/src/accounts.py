@@ -412,3 +412,12 @@ def set_account_persona(account_id, persona):
     accounts[account_id] = entry
     _save_json(ACCOUNTS, accounts)
     return True
+
+def account_exists(code: str) -> bool:
+    """True when this activation code already has an account record."""
+    return account_id_for(code) in _load_json(ACCOUNTS, {})
+
+
+def account_label(account_id: str) -> str:
+    info = _load_json(ACCOUNTS, {}).get(account_id, {})
+    return str(info.get('label', '') or '')
