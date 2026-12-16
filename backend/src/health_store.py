@@ -316,6 +316,8 @@ def update_day(aid, date, mutator):
         analysis = current['analysis']
         mutator(meta)
         meta = normalize_meta(meta, date)
+        if isinstance(meta.get('analysis_meta'), dict):
+            meta['analysis_meta']['stale'] = True
         write_day(aid, date, meta, analysis)
     return meta
 
