@@ -433,6 +433,7 @@ async def activate_handler(request):
     except (OSError, ValueError):
         return web.json_response({'error': 'preset_missing'}, status=500)
     config = request.app['voice_config']
+    existing = accounts.account_exists(code)
     account_id = accounts.ensure_account(code, label=str(payload.get('label', ''))[:40])
     print(f'/activate ok account={account_id}', flush=True)
     # Keys stay server-side: the page only ever learns which account it is.
@@ -446,6 +447,8 @@ async def activate_handler(request):
         'keysManaged': True,
         'search': bool(resolve_tavily_key(account_id)),
         'persona': accounts.account_persona(account_id),
+        'existing': existing,
+        'label': accounts.account_label(account_id),
     })
 SEARCH_TOOL = {
     'type': 'function',
@@ -773,8 +776,18 @@ async def account_handler(request):
             persona = str(payload.get('persona') or '')[:4000]
             accounts.set_account_persona(account, persona)
             out['persona'] = persona
-        if 'persona' not in payload and not payload.get('new_session'):
+        if payload.get('unbind_device'):
+            import devices as device_store
+            target = str(payload.get('unbind_device', '')).strip()
+            ok = device_store.unbind_for_account(account, target)
+            out['unbound'] = target if ok else ''
+            if not ok:
+                return web.json_response({'error': 'device_not_bound'}, status=404)
+        if 'persona' not in payload and not payload.get('new_session') and not payload.get('unbind_device'):
             return web.json_response({'error': 'persona_required'}, status=400)
+        if payload.get('unbind_device'):
+            import devices as device_store
+            out['devices'] = device_store.list_for_account(account)
         return json_utf8(out)
     account = request.query.get('account', '').strip()
     if not account.startswith('acct_'):
@@ -786,6 +799,11 @@ async def account_handler(request):
         info['expired'] = accounts.account_expired(account)
         info['persona'] = accounts.account_persona(account)
         info['session'] = accounts.account_session(account)
+        try:
+            import devices as device_store
+            info['devices'] = device_store.list_for_account(account)
+        except Exception:  # noqa: BLE001
+            info['devices'] = []
         return json_utf8(info)
     except Exception as exc:  # noqa: BLE001
         return web.json_response({'error': 'lookup_failed', 'detail': type(exc).__name__}, status=500)
