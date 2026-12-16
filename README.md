@@ -2,6 +2,10 @@
 
 Chatkrox 是一个实时语音助手：网页、安卓 App 和 ESP32 桌面设备用**同一个账号**聊天，共享会话上下文、记忆、人设和用量。
 
+<p align="center">
+  <img src="docs/images/chatkrox-devices.jpg" alt="两台 Chatkrox ESP32-S3 开发板实机" width="620">
+</p>
+
 [ESP32 固件 v1.0.0](https://github.com/kroxchan/chatkrox-assistant/releases/tag/device-v1.0.0) · [后端文档](backend/README.md) · [部署与刷写](docs/deployment.md) · [健康提醒固件](docs/health-firmware.md) · [开发记录](docs/development-history.md)
 
 ## 架构
