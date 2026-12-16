@@ -57,6 +57,22 @@ def _pick_connection(account_id):
     return entries[0]
 
 
+async def disconnect_account(account_id, reason='reset'):
+    """Close all active voice sockets for an account (used by app factory reset)."""
+    entries = list(_connections.get(account_id) or [])
+    for entry in entries:
+        ws = entry.get('ws')
+        if ws is not None and not ws.closed:
+            try:
+                await ws.close(code=1000, message=reason.encode()[:100])
+            except Exception:  # noqa: BLE001
+                pass
+    _connections.pop(account_id, None)
+    if entries:
+        print(f'/device account disconnected account={account_id} count={len(entries)}', flush=True)
+    return len(entries)
+
+
 async def push_reminder_text(account_id, text, title=''):
     """Speak a reminder on the account's most recently active device.
 
