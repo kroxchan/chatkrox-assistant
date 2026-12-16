@@ -2,13 +2,7 @@
 
 Chatkrox 是一个实时语音助手：网页、安卓 App 和 ESP32 桌面设备用**同一个账号**聊天，共享会话上下文、记忆、人设和用量。
 
-<p>
-  <a href="https://chatkrox.top:34173/">网页版</a> ·
-  <a href="https://github.com/kroxchan/chatkrox-assistant/releases/tag/apk-v1.2">安卓 APK v1.2</a> ·
-  <a href="https://github.com/kroxchan/chatkrox-assistant/releases/tag/device-v1.0.0">ESP32 固件 v1.0.0</a> ·
-  <a href="backend/README.md">后端文档</a> ·
-  <a href="docs/deployment.md">部署与刷写</a>
-</p>
+[ESP32 固件 v1.0.0](https://github.com/kroxchan/chatkrox-assistant/releases/tag/device-v1.0.0) · [后端文档](backend/README.md) · [部署与刷写](docs/deployment.md) · [开发记录](docs/development-history.md)
 
 ## 架构
 
@@ -50,24 +44,9 @@ Chatkrox 是一个实时语音助手：网页、安卓 App 和 ESP32 桌面设�
 
 ## 快速开始
 
-### 网页 / 安卓 App
+这一节只讲部署方式；下面用 `voice.example.com:8787` 表示你自己的 HTTPS 入口，换成实际域名和端口即可。
 
-1. 打开 <https://chatkrox.top:34173/>。
-2. 新用户输入邀请码进入；随后可绑定 ESP32、填写人设，再开始聊天。
-3. 安卓可安装 [APK v1.2](https://github.com/kroxchan/chatkrox-assistant/releases/tag/apk-v1.2)，它只是一个 WebView 壳，网页更新会自动生效。
-
-### ESP32 开发板
-
-准备：**Waveshare ESP32-S3-Touch-AMOLED-2.16**（480×480 AMOLED、16 MiB Flash、PSRAM）、能传数据的 USB 线、Wi-Fi、有效激活码。
-
-1. 从 [固件 Release device-v1.0.0](https://github.com/kroxchan/chatkrox-assistant/releases/tag/device-v1.0.0) 下载 `chatkrox-device-v1.0.0-esp32s3-amoled216.zip` 和 `SHA256SUMS`。
-2. 按 [刷写与更新说明](docs/deployment.md) 刷入；已有设备注意保留自己的 16 MiB 全量备份。
-3. 开机 → 设置 Wi-Fi → 打开 Chatkrox。屏幕显示六位设备码时，到 [绑定页](https://chatkrox.top:34173/chatkrox/bind) 输入**激活码 + 六位设备码**。
-4. 绑定完成后看到「按 BOOT 开始」，短按 BOOT 开始通话，再短按挂断。
-
-设备 WebSocket 路径 `/chatkrox/v1/voice/`；协议、鉴权和诊断日志见 [backend/README.md](backend/README.md)。
-
-### 自建后端
+### 1. 部署后端
 
 ```bash
 cd backend
@@ -82,16 +61,40 @@ python src/local_miaoda_bridge.py
 ```bash
 export VOICE_PUBLIC_MODE=1
 export VOICE_TRANSPORT=ws
-export VOICE_ACCESS_KEY=...                 # 访问口令，自己生成
-export VOICE_API_HOST=chatkrox.top:34173
-export VOICE_ALLOWED_ORIGINS=https://chatkrox.top:34173
-export VOICE_PRESET_FILE=../deploy/preset.json
-export VOICE_STATE_DIR=../deploy/state
+export VOICE_ACCESS_KEY=...                 # 自己生成的高熵随机串
+export VOICE_API_HOST=voice.example.com:8787
+export VOICE_EXTRA_HOSTS=voice.example.com:8787
+export VOICE_ALLOWED_ORIGINS=https://voice.example.com:8787
+export VOICE_PRESET_FILE=/path/to/preset.json
+export VOICE_STATE_DIR=/path/to/state
 export SENSEVOICE_ONNX_DIR=/path/to/sensevoice-onnx
 export DEEPSEEK_MODEL=deepseek-chat
 ```
 
 完整变量、接口表和状态文件说明见 [backend/README.md](backend/README.md)。
+
+### 2. 部署网页前端
+
+`frontend/standalone/` 是纯静态文件，用任意静态服务器托管即可。反向代理把以下路径转到后端：
+
+`/activate`、`/voice`（WebSocket）、`/account`、`/memory`、`/history`、`/stats`、`/chatkrox/*`
+
+网页使用相对路径请求 API，不需要改构建配置；请配置有效的 HTTPS 证书并允许 WebSocket Upgrade。
+
+### 3. 刷写 ESP32 开发板（可选）
+
+准备：**Waveshare ESP32-S3-Touch-AMOLED-2.16**（480×480 AMOLED、16 MiB Flash、PSRAM）、能传数据的 USB 线、Wi-Fi、有效激活码。
+
+1. 从 [固件 Release device-v1.0.0](https://github.com/kroxchan/chatkrox-assistant/releases/tag/device-v1.0.0) 下载 `chatkrox-device-v1.0.0-esp32s3-amoled216.zip` 和 `SHA256SUMS`。
+2. 按 [刷写与更新说明](docs/deployment.md) 刷入；已有设备注意保留自己的 16 MiB 全量备份。
+3. 把固件 `sdkconfig.defaults` 里的服务端地址改成你自己的地址（例如 `CONFIG_XIAOZHI_OTA_URL`），并修改绑定页文案里的地址，再按部署文档构建、刷写。
+4. 开机 → 设置 Wi-Fi → 打开 Chatkrox。屏幕显示六位设备码时，打开 `https://voice.example.com:8787/chatkrox/bind`，输入**激活码 + 六位设备码**。绑定完成后看到「按 BOOT 开始」，短按 BOOT 开始通话，再短按挂断。
+
+设备 WebSocket 路径 `/chatkrox/v1/voice/`；协议、鉴权和诊断日志见 [backend/README.md](backend/README.md)。
+
+### 4. 安卓 APK（可选）
+
+安卓壳只是一个 WebView，起点地址在客户端的 `MainActivity.java`（`START_URL`）。请把它改为你自己的网页地址后再打包；仓库和发布包不绑定任何部署地址。
 
 ## 主要接口
 
@@ -134,21 +137,3 @@ export DEEPSEEK_MODEL=deepseek-chat
 ## 许可与来源
 
 固件基于 Waveshare 原厂示例和 2.16 英寸 BSP，使用 Espressif Brookesia、ESP-IDF、LVGL 等组件，并参考了小智 `xiaozhi-esp32` 的语音链路与 OGG 解封装实现。具体引用范围、版本和许可文本见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [`licenses/`](licenses/)。
-
-Chatkrox 的开发重点是将已有组件接入自己的账号与语音服务，并在目标板上解决配置、资源生命周期、内存和调度问题。
-
-| 工程工作 | 解决的问题 |
-| --- | --- |
-| 产品交互与状态衔接 | 将配网、声音和显示统一到设置；用 BOOT 控制通话，字幕与 Krox 动画随状态切换 |
-| 设备登记与绑定 | 用六位设备码关联账号，以持久化设备身份领取独立令牌；设备无需填写服务商密钥 |
-| 配置迁移与更新 | 校验旧配置结构、保留已有设置，用五镜像定点刷写和回读校验保护配置区 |
-| TLS 与双核音频调优 | 处理 TLS 验签内存分配失败，调整采集与 AFE 的任务核心，保留证书校验和看门狗 |
-| 端云音频适配 | 设备使用双向 Opus 和独立语音检测，网页继续使用 PCM；结合两端日志定位切段与回复问题 |
-
-对首发固件源码的逐行比对显示：排除生成的字体、图片数组和测试后，约 **96%** 的非空源码行可与所核对的原厂及板级参考副本匹配；再排除基本原样保留的 Brookesia 核心，匹配比例约 **92%**。该统计只针对首发固件，不包含网页、安卓 App、后端、独立下载的 SDK 和模型，也不是原创率或开发工作量评估。完整的阶段问题、工程取舍、统计口径和验证边界见[开发历程](docs/development-history.md)。
-
-## 致谢
-
-感谢 [Waveshare](https://github.com/waveshareteam) 提供开发板驱动、硬件资料和原厂 Brookesia 示例；感谢 [Espressif](https://github.com/espressif) 提供 ESP-IDF、ESP-Brookesia、ESP-SR、音频组件与协议实现；感谢 [小智 xiaozhi-esp32](https://github.com/78/xiaozhi-esp32) 的作者和贡献者公开语音终端的实现与实践。
-
-感谢 [LVGL](https://github.com/lvgl/lvgl)、[esp-audio-player](https://github.com/chmorgan/esp-audio-player)、[xiaozhi-fonts](https://components.espressif.com/components/78/xiaozhi-fonts)、[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)、[PyAV](https://github.com/PyAV-Org/PyAV) 和 [aiohttp](https://github.com/aio-libs/aiohttp) 等项目的维护者，为界面、中文字库、音频处理和后端服务提供基础能力。
