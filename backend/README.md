@@ -108,8 +108,9 @@ python src/local_miaoda_bridge.py
 | GET | `/voice` | 首帧 `access` | 网页 PCM WS（16k 上行 / 24k 下行） |
 | POST | `/activate` | 激活码 | 激活码换账号 ID，不返回 Key |
 | GET/POST | `/memory` | Bearer | 记忆读写 |
-| GET | `/account` | Bearer | 身份、今日用量 |
+| GET/POST | `/account` | Bearer | 身份、今日用量；POST 保存 persona |
 | GET | `/stats` | Bearer | 延迟分位、错误统计 |
+| GET | `/history` | Bearer | 账号共享聊天记录（网页 + ESP32） |
 | POST | `/minimax/voices` | Bearer | 音色查询 |
 | GET | `/health` | Bearer | 健康检查 |
 | POST | `/chatkrox/v1/device/bootstrap/` | Device-Id/Client-Id/X-Device-Secret | 设备登记：返回六位码或 WS 配置 |
