@@ -81,6 +81,8 @@ SYSTEM_PROMPT = (
     '遇到现在、今天、最新、多少钱、谁赢了、天气这类实时问题，先调用 web_search 再回答，不要凭记忆编。'
     '对方说起昨天、上次、之前、刚才说过的某件具体事时，先调用 search_history 查一遍再回答，'
     '不要直接说不知道。'
+    '对方让你设提醒、看已有提醒、取消提醒时，调用 create_reminder / list_reminders / cancel_reminder。'
+    '设置或取消后用一句口语确认具体时间、内容和重复方式，不要念参数或 JSON。'
 )
 
 _whisper = None
@@ -795,6 +797,55 @@ def summarize_turn(account_id, user_text, reply_text, api_key=''):
         print(f'/memory extract failed: {type(exc).__name__}', flush=True)
 
 
+REMINDER_TOOLS = [
+    {
+        'type': 'function',
+        'function': {
+            'name': 'create_reminder',
+            'description': ('给当前账号新增一个定时提醒。用户说“每天八点提醒我吃降压药”“晚上十点半提醒我睡觉”'
+                            '“明天早上九点提醒我复诊”这类话时调用。创建后用一句口语确认具体时间和内容。'),
+            'parameters': {
+                'type': 'object',
+                'properties': {
+                    'title': {'type': 'string', 'description': '提醒内容，例如“吃降压药”'},
+                    'time': {'type': 'string', 'description': '24 小时制 HH:MM，例如 08:00'},
+                    'repeat': {'type': 'string', 'enum': ['once', 'daily', 'weekdays', 'weekends', 'weekly', 'monthly'],
+                               'description': '重复方式'},
+                    'kind': {'type': 'string', 'enum': ['medication', 'sleep', 'meal', 'hydration', 'activity', 'appointment', 'other']},
+                    'weekdays': {'type': 'array', 'items': {'type': 'integer'},
+                                 'description': '仅 weekly/weekends 用；0=周日, 6=周六'},
+                    'date': {'type': 'string', 'description': 'YYYY-MM-DD，仅 once 必填'},
+                    'reason': {'type': 'string', 'description': '提醒原因'},
+                    'proposal_id': {'type': 'string', 'description': '采纳分析建议时传入'},
+                },
+                'required': ['title', 'time', 'repeat'],
+            },
+        },
+    },
+    {
+        'type': 'function',
+        'function': {
+            'name': 'list_reminders',
+            'description': '列出当前账号启用的定时提醒。用户问“我有哪些提醒/闹钟”时调用。',
+            'parameters': {'type': 'object', 'properties': {}},
+        },
+    },
+    {
+        'type': 'function',
+        'function': {
+            'name': 'cancel_reminder',
+            'description': '取消/删除当前账号的定时提醒。用户说“别提醒我了”“取消那个吃药的提醒”时调用。',
+            'parameters': {
+                'type': 'object',
+                'properties': {
+                    'id': {'type': 'string', 'description': '提醒 id'},
+                    'title': {'type': 'string', 'description': '提醒标题，没有 id 时按标题找'},
+                },
+            },
+        },
+    },
+]
+
 HISTORY_TOOL = {
     'type': 'function',
     'function': {
@@ -1216,6 +1267,21 @@ class Session:
             system_text += '\n' + memory_note
         if self.tool_log:
             system_text += '\n这次通话你已经查过：' + '；'.join(self.tool_log) + '。'
+        if self.account:
+            try:
+                import reminders as _reminders
+                _props = [p for p in _reminders.load(self.account).get('proposals', [])
+                          if p.get('status') == 'proposed' and int(p.get('expires_at') or 0) > int(time.time())]
+                if _props:
+                    lines = []
+                    for _p in _props[:5]:
+                        lines.append(f"{_p.get('id')}｜{_p.get('title')}｜{_p.get('time')}｜"
+                                     f"{_p.get('repeat')}｜{str(_p.get('reason') or '')[:80]}")
+                    system_text += ('\n待确认的提醒建议（可以主动问用户要不要设成提醒；'
+                                    '用户同意时调用 create_reminder 并带上 proposal_id）：\n'
+                                    + '\n'.join(lines))
+            except Exception:  # noqa: BLE001
+                pass
         messages = [{'role': 'system', 'content': system_text}]
         messages += self.history[-HISTORY_MAX_TURNS:]
         messages.append({'role': 'user', 'content': text})
@@ -1233,10 +1299,10 @@ class Session:
         tools_used = []
         self._thinking_sent = False
         try:
-            for round_index in range(2):
-                attachment = ({'tools': [SEARCH_TOOL, HISTORY_TOOL], 'tool_choice': 'auto'}
-                              if round_index == 0 else
-                              {'tools': [SEARCH_TOOL, HISTORY_TOOL], 'tool_choice': 'none'})
+            for round_index in range(3):
+                attachment = ({'tools': [SEARCH_TOOL, HISTORY_TOOL] + REMINDER_TOOLS, 'tool_choice': 'auto'}
+                              if round_index < 2 else
+                              {'tools': [SEARCH_TOOL, HISTORY_TOOL] + REMINDER_TOOLS, 'tool_choice': 'none'})
                 turn_model = model if round_index == 0 else (os.getenv('DEEPSEEK_TOOL_MODEL', '') or model)
                 extras = ({'extra_body': {'thinking': {'type': 'disabled'}}}
                           if turn_model == 'deepseek-v4-pro' else {})
@@ -1308,15 +1374,16 @@ class Session:
                             for index, slot in calls.items()
                         ],
                     })
-                    # One search per turn: a second query doubles the wait and rarely
-                    # adds anything the first result did not already cover.
-                    for index, slot in list(calls.items())[:1]:
+                    import reminders as reminder_store
+                    handled_names = set()
+                    for index, slot in list(calls.items())[:3]:
                         try:
                             args = json.loads(slot['args'] or '{}')
                         except ValueError:
                             args = {}
                         name = slot.get('name') or ''
-                        tools_used.append(f"{name or 'web_search'}({args.get('query', '')})")
+                        handled_names.add(name)
+                        tools_used.append(f"{name or 'web_search'}({args.get('query', '') or args.get('title', '')})")
                         if name == 'search_history':
                             if not self.account:
                                 answer = '（这个账号没有历史记录）'
@@ -1331,21 +1398,57 @@ class Session:
                                 else:
                                     answer = '（没查到相关记录）'
                             print(f'/voice history q={args.get("query")!r}', flush=True)
+                        elif name == 'create_reminder':
+                            try:
+                                if not self.account:
+                                    raise ValueError('no_account')
+                                rem = reminder_store.create_reminder(
+                                    self.account, str(args.get('title', '')), str(args.get('time', '')),
+                                    str(args.get('repeat') or 'daily'), str(args.get('kind') or 'other'),
+                                    args.get('weekdays') or [], args.get('date') or None,
+                                    str(args.get('reason') or ''), created_by='chat',
+                                    proposal_id=args.get('proposal_id') or None)
+                                answer = (f"已创建提醒：{rem.get('title')}，时间 {rem.get('time')}，"
+                                          f"重复方式 {rem.get('repeat')}，下一次 {reminder_store.public_reminder(rem).get('next_fire')}")
+                            except Exception as exc:  # noqa: BLE001
+                                answer = f"设置提醒失败：{type(exc).__name__}"
+                            print(f'/voice reminder create args={str(args)[:160]}', flush=True)
+                        elif name == 'list_reminders':
+                            if not self.account:
+                                answer = '（这个账号没有提醒）'
+                            else:
+                                items = reminder_store.list_reminders(self.account, bool(args.get('include_disabled')))
+                                if items:
+                                    answer = '；'.join(
+                                        f"{r.get('id')} {r.get('title')} {r.get('time')} {r.get('repeat')} "
+                                        f"下一次 {reminder_store.public_reminder(r).get('next_fire')}" for r in items[:12])
+                                else:
+                                    answer = '（当前没有定时提醒）'
+                        elif name == 'cancel_reminder':
+                            if not self.account:
+                                answer = '（没有可取消的提醒）'
+                            else:
+                                removed = reminder_store.delete_reminder(
+                                    self.account, rid=args.get('id') or None, title=args.get('title') or None)
+                                answer = f'（已取消 {removed} 条提醒）' if removed else '（没找到对应的提醒）'
                         else:
                             answer = await web_search(str(args.get('query', '')), 4, self.tavily_key,
                                               str(args.get('time_range') or ''))
                         messages.append({'role': 'tool',
                                          'tool_call_id': slot['id'] or f'call_{index}',
                                          'content': answer})
-                    # One nudge for the whole round, after every tool reply is in place:
-                    # OpenAI requires tool messages to sit directly after the assistant call.
-                    messages.append({'role': 'system',
-                                     'content': '已拿到搜索结果。把结果里出现的具体信息（型号、价格、日期、'
-                                                '温度、比分、人名）直接用一句口语说出来，'
-                                                '例如「国行 256G 是 9999 起」。'
-                                                '即使信息不完整，也要把看到的部分说出来，'
-                                                '可以用两三句把查到的说清楚，不要一句话打发。'
-                                                '不要复述搜索关键词，不要只列名词。'})
+                    # Nudge the final spoken answer (after every tool reply is in place).
+                    if handled_names & {'create_reminder', 'list_reminders', 'cancel_reminder'}:
+                        if handled_names & {'web_search', 'search_history'}:
+                            nudge = '已拿到工具结果。用口语直接回答对方，具体信息要说清楚，不要念参数或 JSON。'
+                        else:
+                            nudge = '提醒已经按上面结果处理/列出。用一句口语确认给用户，说清时间和内容，不要念参数或 JSON。'
+                    else:
+                        nudge = ('已拿到搜索结果。把结果里出现的具体信息（型号、价格、日期、温度、比分、人名）'
+                                 '直接用一句口语说出来，例如「国行 256G 是 9999 起」。'
+                                 '即使信息不完整，也要把看到的部分说出来，可以用两三句把查到的说清楚，不要一句话打发。'
+                                 '不要复述搜索关键词，不要只列名词。')
+                    messages.append({'role': 'system', 'content': nudge})
                     continue
                 break
             if buffer.strip():
@@ -1401,6 +1504,11 @@ class Session:
                                    strip_emotion(spoken), self.deepseek_key)
             except Exception as exc:  # noqa: BLE001
                 print(f'/memory persist failed: {type(exc).__name__}', flush=True)
+        try:
+            import health_extract
+            health_extract.schedule_extraction(self.account, strip_emotion(user_text), strip_emotion(spoken), list(tools_used or []))
+        except Exception:  # noqa: BLE001
+            pass
 
     async def _send_worker(self, queue: asyncio.Queue):
         turn_generation = self.generation
