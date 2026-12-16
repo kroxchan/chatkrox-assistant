@@ -151,4 +151,4 @@ Chatkrox 的开发重点是将已有组件接入自己的账号与语音服务�
 
 感谢 [Waveshare](https://github.com/waveshareteam) 提供开发板驱动、硬件资料和原厂 Brookesia 示例；感谢 [Espressif](https://github.com/espressif) 提供 ESP-IDF、ESP-Brookesia、ESP-SR、音频组件与协议实现；感谢 [小智 xiaozhi-esp32](https://github.com/78/xiaozhi-esp32) 的作者和贡献者公开语音终端的实现与实践。
 
-感谢 [LVGL](https://github.com/lvgl/lvgl)、[esp-audio-player](https://github.com/chmorgan/esp-audio-player)、[xiaozhi-fonts](https://components.espressif.com/components/78/xiaozhi-fonts)、[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)、[PyAV](https://github.com/PyAV-Org/PyAV) 和 [aiohttp](https://github.com/aio-libs/aiohttp) 等项目的维护者，为界面、中文字库、音频处理和后端服务提供基础能力。也感谢参与后端适配、真机测试和问题反馈的协作者，让设备从能编译、能连接逐步走到可以完成真人对话。
+感谢 [LVGL](https://github.com/lvgl/lvgl)、[esp-audio-player](https://github.com/chmorgan/esp-audio-player)、[xiaozhi-fonts](https://components.espressif.com/components/78/xiaozhi-fonts)、[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)、[PyAV](https://github.com/PyAV-Org/PyAV) 和 [aiohttp](https://github.com/aio-libs/aiohttp) 等项目的维护者，为界面、中文字库、音频处理和后端服务提供基础能力。
