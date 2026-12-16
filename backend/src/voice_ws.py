@@ -1237,9 +1237,11 @@ class Session:
                 attachment = ({'tools': [SEARCH_TOOL, HISTORY_TOOL], 'tool_choice': 'auto'}
                               if round_index == 0 else
                               {'tools': [SEARCH_TOOL, HISTORY_TOOL], 'tool_choice': 'none'})
-                turn_model = model if round_index == 0 else os.getenv('DEEPSEEK_TOOL_MODEL', 'deepseek-chat')
+                turn_model = model if round_index == 0 else (os.getenv('DEEPSEEK_TOOL_MODEL', '') or model)
+                extras = ({'extra_body': {'thinking': {'type': 'disabled'}}}
+                          if turn_model == 'deepseek-v4-pro' else {})
                 stream = await asyncio.wait_for(client.chat.completions.create(
-                    model=turn_model, messages=messages, stream=True, **attachment), 25)
+                    model=turn_model, messages=messages, stream=True, **attachment, **extras), 25)
                 print('/voice llm stream open', flush=True)
                 calls = {}
                 spoke = False
