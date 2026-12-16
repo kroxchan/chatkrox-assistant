@@ -175,6 +175,28 @@
   }
   #view-settings .card-body .primary { width: 100%; margin-top: 4px; }
   #view-settings .card-body .ghost.wide { margin-top: 4px; }
+
+  /* ---------- settings list & sub pages ---------- */
+  body.subpage #tabbar { display: none; }
+  body.subpage .view { inset: 0; }
+  .list { border: 1px solid #1f1f24; border-radius: 16px; background: #141416; overflow: hidden; }
+  .list-row { width: 100%; display: flex; align-items: center; justify-content: space-between;
+              padding: 17px 18px; border: 0; border-bottom: 1px solid #1f1f24;
+              background: none; color: #e9e9ee; font-size: 15px; text-align: left; }
+  .list-row:last-child { border-bottom: 0; }
+  .list-row:active { background: #1a1a1f; }
+  .list-row::after { content: ''; width: 8px; height: 8px; border-top: 1.5px solid #6f6f7a;
+                     border-right: 1.5px solid #6f6f7a; transform: rotate(45deg); }
+  header.subhead { justify-content: flex-start; gap: 14px; }
+  header.subhead .back { border: 0; background: none; color: #8a8a92; font-size: 14px; padding: 0; }
+  header.subhead .subtitle { color: #e9e9ee; font-size: 15px; }
+  #view-custom input, #view-custom select, #view-activate input, #view-bind input {
+    width: 100%; padding: 14px 14px; border-radius: 12px; border: 1px solid #2a2a32;
+    background: #1b1b20; color: #f2f2f2; font-size: 15px; min-height: 50px; }
+  #view-custom label { font-size: 12.5px; color: #8d8d96; margin-top: 8px; }
+  #view-custom .primary, #view-activate .primary, #view-bind .primary,
+  #view-custom .ghost.wide { width: 100%; flex: none; }
+  #view-custom .page, #view-activate .page, #view-bind .page { gap: 12px; padding-top: 12px; }
 </style>
 </head>
 <body>
@@ -213,56 +235,60 @@
   <header><span class="brand"><img src="assets/logo-64.png?v=6" alt="" width="24" height="24">设置</span></header>
   <div class="page">
     <div id="accountInfo" class="account-card">读取中…</div>
-
-    <details class="card">
-      <summary>自定义设置</summary>
-      <div class="card-body">
-        <label>后端访问口令</label>
-        <input id="access" type="password" placeholder="48 位访问口令" autocomplete="off">
-        <label>DeepSeek Key</label>
-        <input id="ds" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false">
-        <label>MiniMax Key</label>
-        <input id="mm" type="password" placeholder="可选" autocomplete="off" spellcheck="false">
-        <label>Tavily 搜索 Key</label>
-        <input id="tavily" type="password" placeholder="tvly-..." autocomplete="off" spellcheck="false">
-        <label>语音引擎</label>
-        <select id="engine"><option value="fast">内置音色 · 响应更快</option><option value="minimax">MiniMax 音色 · 更像真人</option></select>
-        <label>音色 ID</label>
-        <input id="voice" placeholder="Chinese (Mandarin)_Lyrical_Voice">
-        <label>TTS 模型</label>
-        <select id="ttsModel">
-          <option value="speech-2.8-turbo">speech-2.8-turbo · 快，支持语气词</option>
-          <option value="speech-2.8-hd">speech-2.8-hd · 更自然，支持语气词</option>
-          <option value="speech-2.6-turbo">speech-2.6-turbo · 旧版</option>
-          <option value="speech-2.6-hd">speech-2.6-hd · 旧版</option>
-          <option value="speech-02-turbo">speech-02-turbo · 旧版</option>
-        </select>
-        <button id="query" type="button" class="ghost wide">查询可用声音</button>
-        <select id="voiceList" style="display:none"></select>
-        <label>DeepSeek 模型</label>
-        <input id="model" value="deepseek-chat">
-        <div class="row-actions"><button id="panelSave" type="button" class="primary">保存</button></div>
-      </div>
-    </details>
-
-    <details class="card">
-      <summary>切换激活码</summary>
-      <div class="card-body">
-        <input id="activation" placeholder="输入新的激活码" autocomplete="off" spellcheck="false">
-        <button id="activate" type="button" class="primary">激活</button>
-      </div>
-    </details>
-
-    <details class="card">
-      <summary>设备绑定</summary>
-      <div class="card-body">
-        <input id="bindCode" placeholder="设备屏幕上的六位码" inputmode="numeric" maxlength="6" autocomplete="off">
-        <button id="bindBtn" type="button" class="primary">绑定 ESP32</button>
-        <p id="bindMsg" class="hint"></p>
-      </div>
-    </details>
-
+    <div class="list">
+      <button type="button" class="list-row" data-sub="custom"><span>自定义设置</span></button>
+      <button type="button" class="list-row" data-sub="activate"><span>切换激活码</span></button>
+      <button type="button" class="list-row" data-sub="bind"><span>设备绑定</span></button>
+    </div>
     <button id="factoryReset" type="button" class="danger wide">恢复出厂设置</button>
+  </div>
+</div>
+
+<div class="view" id="view-custom">
+  <header class="subhead"><button type="button" class="back" data-back>返回</button><span class="subtitle">自定义设置</span></header>
+  <div class="page">
+    <label>后端访问口令</label>
+    <input id="access" type="password" placeholder="48 位访问口令" autocomplete="off">
+    <label>DeepSeek Key</label>
+    <input id="ds" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false">
+    <label>MiniMax Key</label>
+    <input id="mm" type="password" placeholder="可选" autocomplete="off" spellcheck="false">
+    <label>Tavily 搜索 Key</label>
+    <input id="tavily" type="password" placeholder="tvly-..." autocomplete="off" spellcheck="false">
+    <label>语音引擎</label>
+    <select id="engine"><option value="fast">内置音色 · 响应更快</option><option value="minimax">MiniMax 音色 · 更像真人</option></select>
+    <label>音色 ID</label>
+    <input id="voice" placeholder="Chinese (Mandarin)_Lyrical_Voice">
+    <label>TTS 模型</label>
+    <select id="ttsModel">
+      <option value="speech-2.8-turbo">speech-2.8-turbo · 快，支持语气词</option>
+      <option value="speech-2.8-hd">speech-2.8-hd · 更自然，支持语气词</option>
+      <option value="speech-2.6-turbo">speech-2.6-turbo · 旧版</option>
+      <option value="speech-2.6-hd">speech-2.6-hd · 旧版</option>
+      <option value="speech-02-turbo">speech-02-turbo · 旧版</option>
+    </select>
+    <button id="query" type="button" class="ghost wide">查询可用声音</button>
+    <select id="voiceList" style="display:none"></select>
+    <label>DeepSeek 模型</label>
+    <input id="model" value="deepseek-chat">
+    <button id="panelSave" type="button" class="primary">保存</button>
+  </div>
+</div>
+
+<div class="view" id="view-activate">
+  <header class="subhead"><button type="button" class="back" data-back>返回</button><span class="subtitle">切换激活码</span></header>
+  <div class="page">
+    <input id="activation" placeholder="输入新的激活码" autocomplete="off" spellcheck="false">
+    <button id="activate" type="button" class="primary">激活</button>
+  </div>
+</div>
+
+<div class="view" id="view-bind">
+  <header class="subhead"><button type="button" class="back" data-back>返回</button><span class="subtitle">设备绑定</span></header>
+  <div class="page">
+    <input id="bindCode" placeholder="设备屏幕上的六位码" inputmode="numeric" maxlength="6" autocomplete="off">
+    <button id="bindBtn" type="button" class="primary">绑定 ESP32</button>
+    <p id="bindMsg" class="hint"></p>
   </div>
 </div>
 
@@ -691,6 +717,7 @@ if (_unlock) { _unlock.onclick = async () => { try { if (playCtx) { await playCt
 // ---------------------------------------------------------------- app shell
 function switchView(name, remember = true) {
   document.body.classList.toggle('onboarding', name === 'onboard');
+  document.body.classList.toggle('subpage', name === 'custom' || name === 'activate' || name === 'bind');
   document.querySelectorAll('.view').forEach((el) => el.classList.toggle('active', el.id === 'view-' + name));
   document.querySelectorAll('#tabbar button').forEach((el) => el.classList.toggle('active', el.dataset.view === name));
   if (remember) { try { localStorage.setItem('voice-ws:view', name); } catch (e) {} }
@@ -718,6 +745,12 @@ function switchView(name, remember = true) {
 
 document.querySelectorAll('#tabbar button').forEach((btn) => {
   btn.onclick = () => switchView(btn.dataset.view);
+});
+document.querySelectorAll('.list-row[data-sub]').forEach((btn) => {
+  btn.onclick = () => switchView(btn.dataset.sub, false);
+});
+document.querySelectorAll('[data-back]').forEach((btn) => {
+  btn.onclick = () => switchView('settings', false);
 });
 
 // splash: hold briefly, then fade
