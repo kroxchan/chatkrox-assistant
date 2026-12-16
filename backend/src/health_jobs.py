@@ -110,7 +110,8 @@ async def _run_analysis_due(now):
             # daily at 21:30 for today
             if (now.hour, now.minute) >= (21, 30):
                 current = health_store.read_day(aid, date)
-                if health_store.day_has_data(current['meta']) and not current.get('analysis'):
+                stale = bool((current['meta'].get('analysis_meta') or {}).get('stale'))
+                if health_store.day_has_data(current['meta']) and (not current.get('analysis') or stale):
                     await health_analysis.generate_daily(aid, date)
             # weekly: Monday after 00:30 for the previous week
             if now.weekday() == 0 and (now.hour, now.minute) >= (0, 30):
