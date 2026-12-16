@@ -197,6 +197,12 @@
   #view-custom .primary, #view-activate .primary, #view-bind .primary,
   #view-custom .ghost.wide { width: 100%; flex: none; }
   #view-custom .page, #view-activate .page, #view-bind .page { gap: 12px; padding-top: 12px; }
+
+  .device-row { display:flex; align-items:center; justify-content:space-between; gap:10px;
+                padding:10px 12px; border-radius:11px; background:#141416; border:1px solid #1f1f24; margin:8px 0; }
+  .device-row .device-id { font-size:13px; color:#c9c9d0; letter-spacing:.02em; word-break:break-all; }
+  .device-row button { flex:none; padding:6px 12px; font-size:12px; }
+  .device-empty { font-size:12.5px; color:#7d7d87; padding:4px 0; }
 </style>
 </head>
 <body>
@@ -286,6 +292,7 @@
 <div class="view" id="view-bind">
   <header class="subhead"><button type="button" class="back" data-back>返回</button><span class="subtitle">设备绑定</span></header>
   <div class="page">
+    <div id="deviceList"></div>
     <input id="bindCode" placeholder="设备屏幕上的六位码" inputmode="numeric" maxlength="6" autocomplete="off">
     <button id="bindBtn" type="button" class="primary">绑定 ESP32</button>
     <p id="bindMsg" class="hint"></p>
@@ -311,6 +318,7 @@
       <input id="obDeviceCode" placeholder="123456" inputmode="numeric" maxlength="6" autocomplete="off">
       <button id="obBind" type="button" class="primary" style="margin-top:14px;">绑定设备</button>
       <button id="obSkipBind" type="button" class="ghost wide">稍后再说</button>
+      <div id="obDeviceList"></div>
     </div>
     <div id="obStep3" style="display:none">
       <div class="onboard-badge">第三步 · 人设</div>
@@ -651,27 +659,11 @@ if (_activate) {
     _activate.disabled = true;
     _activate.textContent = '激活中…';
     try {
-      const res = await fetch('/activate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
-      localStorage.setItem('voice-ws:access', data.accessKey || '');
-      if (data.accountId) localStorage.setItem(K.account, data.accountId);
-      // Keys live on the server now; clear anything an older version left behind.
-      localStorage.removeItem(K.ds);
-      localStorage.removeItem(K.mm);
-      localStorage.removeItem(K.tavily);
-      localStorage.setItem(K.voice, data.voice || 'Chinese (Mandarin)_Lyrical_Voice');
-      localStorage.setItem(K.ttsModel, data.model || 'speech-2.8-turbo');
-      localStorage.setItem(K.engine, data.engine || 'minimax');
-      localStorage.setItem('voice-ws:code', code);
-      if (data.persona) localStorage.setItem(K.persona, data.persona);
+      await activateWithCode(code);
       loadSettings();
-      banner('激活成功：Key、音色、口令都已填好，直接点开始通话');
+      banner('激活成功');
     } catch (err) {
+      if (err.cancelled) { banner('已取消切换'); return; }
       const map = { invalid_code: '激活码不对', activation_disabled: '服务端没开激活', preset_missing: '服务端没放预设文件' };
       banner('激活失败：' + (map[err.message] || err.message || '未知错误'), true);
     } finally {
@@ -716,6 +708,16 @@ if (_unlock) { _unlock.onclick = async () => { try { if (playCtx) { await playCt
 
 // ---------------------------------------------------------------- app shell
 function switchView(name, remember = true) {
+  const needsAccount = ['home', 'persona', 'settings', 'custom', 'activate', 'bind'].includes(name);
+  if (needsAccount) {
+    const acct = localStorage.getItem(K.account) || '';
+    const acc = (localStorage.getItem('voice-ws:access') || '').trim();
+    if (!acct || acc.length < 32) {
+      switchView('onboard', false);
+      showOnboardStep(1);
+      return;
+    }
+  }
   document.body.classList.toggle('onboarding', name === 'onboard');
   document.body.classList.toggle('subpage', name === 'custom' || name === 'activate' || name === 'bind');
   document.querySelectorAll('.view').forEach((el) => el.classList.toggle('active', el.id === 'view-' + name));
@@ -723,6 +725,7 @@ function switchView(name, remember = true) {
   if (remember) { try { localStorage.setItem('voice-ws:view', name); } catch (e) {} }
   if (name === 'persona') { loadMemory(); loadPersonaFromServer(); }
   if (name === 'settings') refreshAccountInfo();
+  if (name === 'bind') loadDeviceStatus('deviceList');
 }
 
 // No account yet -> onboarding. Otherwise restore the last tab.
@@ -943,6 +946,13 @@ async function activateWithCode(code) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  const currentAccount = localStorage.getItem(K.account) || '';
+  if (data.existing && currentAccount && data.accountId && data.accountId !== currentAccount) {
+    const who = data.label || data.accountId;
+    if (!confirm('这个邀请码已经激活过（' + who + '）。要切换到那个账号吗？')) {
+      const err = new Error('cancelled'); err.cancelled = true; throw err;
+    }
+  }
   localStorage.setItem('voice-ws:access', data.accessKey || '');
   if (data.accountId) localStorage.setItem(K.account, data.accountId);
   localStorage.removeItem(K.ds);
@@ -1003,9 +1013,11 @@ if (_obActivate) {
     try {
       await activateWithCode(code);
       showOnboardStep(2);
+      loadDeviceStatus('obDeviceList');
       const p = $('obPersona');
       if (p) p.value = localStorage.getItem(K.persona) || '';
     } catch (err) {
+      if (err.cancelled) { $('obMsg').textContent = '已取消切换'; return; }
       const map = { invalid_code: '邀请码不对', activation_disabled: '服务端没开激活', preset_missing: '服务端预设缺失' };
       $('obMsg').textContent = '激活失败：' + (map[err.message] || err.message || '未知错误');
     } finally {
@@ -1033,6 +1045,7 @@ if (_obBind) {
       if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
       $('obMsg').textContent = '绑定成功';
       showOnboardStep(3);
+      loadDeviceStatus('obDeviceList');
       const p = $('obPersona');
       if (p) p.value = localStorage.getItem(K.persona) || '';
     } catch (err) {
@@ -1077,6 +1090,7 @@ if (_bindBtn) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
       $('bindMsg').textContent = '绑定成功，ESP32 会自动连上。';
+      loadDeviceStatus('deviceList');
     } catch (err) {
       $('bindMsg').textContent = '绑定失败：' + (err.message || '未知错误');
     }
@@ -1120,10 +1134,73 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) syncTranscriptFromServer(false);
 });
 
+
+// ---------------------------------------------------------------- account/device state checks
+async function loadDeviceStatus(listId) {
+  const box = document.getElementById(listId);
+  if (!box) return;
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (!account || access.length < 32) { box.innerHTML = ''; return; }
+  try {
+    const res = await fetch('/account?account=' + encodeURIComponent(account), {
+      headers: { Authorization: 'Bearer ' + access }
+    });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    const list = Array.isArray(data.devices) ? data.devices : [];
+    if (!list.length) {
+      box.innerHTML = '<div class="device-empty">还没有绑定设备</div>';
+      return;
+    }
+    box.innerHTML = list.map((d) =>
+      '<div class="device-row"><span class="device-id">' + escapeHtml(d.device_id || '') + '</span>'
+      + '<button type="button" class="ghost" data-unbind="' + escapeHtml(d.device_id || '') + '">解绑</button></div>'
+    ).join('');
+    box.querySelectorAll('[data-unbind]').forEach((btn) => {
+      btn.onclick = async () => {
+        const id = btn.dataset.unbind;
+        if (!confirm('解绑这台设备？解绑后它会显示新的六位码，可以重新绑定到别的账号。')) return;
+        try {
+          const r = await fetch('/account', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+            body: JSON.stringify({ account, unbind_device: id })
+          });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+          loadDeviceStatus(listId);
+        } catch (e) {
+          box.querySelectorAll('.device-row').forEach((row) => { row.style.opacity = '0.5'; });
+          alert('解绑失败：' + (e.message || '未知错误'));
+        }
+      };
+    });
+  } catch (e) { /* keep previous */ }
+}
+
+async function verifyStoredAccount() {
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (!account || access.length < 32) return;
+  try {
+    const res = await fetch('/account?account=' + encodeURIComponent(account), {
+      headers: { Authorization: 'Bearer ' + access }
+    });
+    if (res.status === 401 || res.status === 403 || res.status === 400) {
+      localStorage.removeItem(K.account);
+      localStorage.removeItem('voice-ws:access');
+      switchView('onboard', false);
+      showOnboardStep(1);
+      $('obMsg').textContent = '登录已失效，请重新输入激活码';
+    }
+  } catch (e) { /* offline: keep whatever we had */ }
+}
+
 restoreTranscript();
 syncTranscriptFromServer(true);
 loadSettings();
-if (localStorage.getItem(K.account)) loadPersonaFromServer();
+if (localStorage.getItem(K.account)) { loadPersonaFromServer(); verifyStoredAccount(); }
 // a missing key is surfaced by the banner at first launch, not by hijacking the tab
 </script>
 </body>
