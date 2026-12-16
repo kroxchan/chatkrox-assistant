@@ -119,6 +119,19 @@ def _db():
     return conn
 
 
+def recent_messages(aid, limit=60):
+    """Recent chat transcript for an account, oldest first. Shared by web and ESP32."""
+    limit = max(1, min(200, int(limit)))
+    conn = _db()
+    try:
+        rows = conn.execute(
+            'SELECT role, content, ts FROM messages WHERE account=? ORDER BY id DESC LIMIT ?',
+            (aid, limit)).fetchall()
+    finally:
+        conn.close()
+    return [{'role': role, 'text': content, 'ts': ts} for role, content, ts in reversed(rows)]
+
+
 def append_message(aid, role, content):
     if not content:
         return
