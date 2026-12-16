@@ -222,3 +222,23 @@ def unbind_for_account(account_id, device_id):
         data[device_id] = record
         _save(data)
         return True
+
+
+def unbind_all_for_account(account_id):
+    """Detach every device bound to this account; returns the device ids."""
+    with _LOCK:
+        data = _load()
+        removed = []
+        for device_id, record in list(data.items()):
+            if record.get('account') != account_id:
+                continue
+            record['account'] = ''
+            record['token'] = ''
+            record['bound_at'] = 0
+            record['pending_code'] = ''
+            record['pending_expires'] = 0
+            data[device_id] = record
+            removed.append(device_id)
+        if removed:
+            _save(data)
+        return removed
