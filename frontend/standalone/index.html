@@ -292,10 +292,12 @@
 <div class="view" id="view-bind">
   <header class="subhead"><button type="button" class="back" data-back>返回</button><span class="subtitle">设备绑定</span></header>
   <div class="page">
-    <div id="deviceList"></div>
-    <input id="bindCode" placeholder="设备屏幕上的六位码" inputmode="numeric" maxlength="6" autocomplete="off">
+    <label>绑定新设备 · 输入设备屏幕上的六位码</label>
+    <input id="bindCode" placeholder="六位数字" inputmode="numeric" maxlength="6" autocomplete="off">
     <button id="bindBtn" type="button" class="primary">绑定 ESP32</button>
     <p id="bindMsg" class="hint"></p>
+    <div class="field-label" style="margin-top:22px;">已绑定设备</div>
+    <div id="deviceList"></div>
   </div>
 </div>
 
