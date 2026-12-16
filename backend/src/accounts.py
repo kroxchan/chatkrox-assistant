@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import os
+import secrets
 import sqlite3
 import time
 
@@ -367,6 +368,34 @@ def set_account_voice(account_id, voice_id):
     accounts[account_id] = entry
     _save_json(ACCOUNTS, accounts)
     return True
+
+def account_session(account_id):
+    """Current conversation session shared by web and ESP32 for this account."""
+    data = _load_json(ACCOUNTS, {})
+    entry = data.get(account_id)
+    if entry is None:
+        return ''
+    session = str(entry.get('session') or '').strip()
+    if not session:
+        session = 's_' + secrets.token_hex(8)
+        entry['session'] = session
+        data[account_id] = entry
+        _save_json(ACCOUNTS, data)
+    return session
+
+
+def new_account_session(account_id):
+    """Start a fresh conversation; both ends pick it up on their next turn."""
+    data = _load_json(ACCOUNTS, {})
+    entry = data.get(account_id)
+    if entry is None:
+        return ''
+    session = 's_' + secrets.token_hex(8)
+    entry['session'] = session
+    data[account_id] = entry
+    _save_json(ACCOUNTS, data)
+    return session
+
 
 def account_persona(account_id):
     """Per-account persona text shared by the web page and the ESP32."""
