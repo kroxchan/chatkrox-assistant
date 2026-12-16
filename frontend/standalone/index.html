@@ -577,6 +577,7 @@ function hangup() {
   const _u = $('unlock'); if (_u) _u.style.display = 'none';
   $('call').classList.remove('hangup');
   setState('未开始');
+  setTimeout(() => syncTranscriptFromServer(true), 300);
 }
 $('call').onclick = () => {
   if ($('call').classList.contains('hangup')) hangup();
@@ -989,7 +990,45 @@ if (_bindBtn) {
   };
 }
 
+
+// ---------------------------------------------------------------- shared transcript
+let _serverTranscriptSig = '';
+async function syncTranscriptFromServer(force) {
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (!account || access.length < 32) return;
+  const callBtn = $('call');
+  if (callBtn && callBtn.classList.contains('hangup')) return;   // never overwrite a live call
+  try {
+    const res = await fetch('/history?account=' + encodeURIComponent(account) + '&limit=80', {
+      headers: { Authorization: 'Bearer ' + access }
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const msgs = Array.isArray(data.messages) ? data.messages : [];
+    const sig = JSON.stringify(msgs.map((m) => [m.role, m.text]));
+    if (!force && sig === _serverTranscriptSig) return;
+    _serverTranscriptSig = sig;
+    transcript = msgs.filter((m) => m.role === 'user' || m.role === 'assistant')
+                     .map((m) => ({ role: m.role, text: m.text || '' }));
+    const box = $('captions');
+    box.innerHTML = '';
+    if (!transcript.length) {
+      box.innerHTML = '<div id="empty">点下面按钮开始，然后直接说话。</div>';
+    } else {
+      transcript.forEach((m) => paintLine(m.role, m.text, false));
+    }
+    persistTranscript();
+    box.scrollTop = box.scrollHeight;
+  } catch (e) { /* keep whatever is on screen */ }
+}
+setInterval(() => { if (!document.hidden) syncTranscriptFromServer(false); }, 4000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) syncTranscriptFromServer(false);
+});
+
 restoreTranscript();
+syncTranscriptFromServer(true);
 loadSettings();
 if (localStorage.getItem(K.account)) loadPersonaFromServer();
 // a missing key is surfaced by the banner at first launch, not by hijacking the tab
