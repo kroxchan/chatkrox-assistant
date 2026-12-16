@@ -355,6 +355,20 @@ async def run():
     import asyncio as _asyncio
     from voice_ws import warmup as _voice_warmup
     _asyncio.create_task(_voice_warmup())
+    from health_api import (health_today_handler, health_day_handler, health_weekly_handler,
+                            health_monthly_handler, health_trends_handler,
+                            health_reminders_handler, health_reminder_delete_handler,
+                            health_proposal_decide_handler)
+    from health_jobs import run as health_jobs_run
+    _health_job = _asyncio.create_task(health_jobs_run())
+    app.router.add_route('GET', '/health/today', health_today_handler)
+    app.router.add_route('GET', '/health/daily', health_day_handler)
+    app.router.add_route('GET', '/health/weekly', health_weekly_handler)
+    app.router.add_route('GET', '/health/monthly', health_monthly_handler)
+    app.router.add_route('GET', '/health/trends', health_trends_handler)
+    app.router.add_route('GET', '/health/reminders', health_reminders_handler)
+    app.router.add_route('POST', '/health/reminders/delete', health_reminder_delete_handler)
+    app.router.add_route('POST', '/health/proposals', health_proposal_decide_handler)
     app.router.add_route('GET', '/health', health)
     app.router.add_route('OPTIONS', '/health', health)
     app.router.add_route('POST', '/minimax/voices', voices)
@@ -384,6 +398,11 @@ async def run():
         await asyncio.gather(*list(jobs), return_exceptions=True)
         for task in diagnostics.copy(): task.cancel()
         await asyncio.gather(*list(diagnostics), return_exceptions=True)
+        try:
+            _health_job.cancel()
+            await _health_job
+        except (asyncio.CancelledError, NameError):
+            pass
 
 
 if __name__ == '__main__':
