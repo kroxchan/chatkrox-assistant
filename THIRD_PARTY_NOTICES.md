@@ -12,3 +12,27 @@ Chatkrox 是在开源固件和官方板级驱动上完成的产品集成。第�
 | [ESP-IDF](https://github.com/espressif/esp-idf/tree/v5.5.5)、[LVGL](https://github.com/lvgl/lvgl)、[ESP-SR](https://github.com/espressif/esp-sr)、Espressif 音频编解码与 JPEG 组件、[xiaozhi-fonts](https://components.espressif.com/components/78/xiaozhi-fonts/versions/1.6.0) | 通过 ESP-IDF 和组件管理器使用。音频模型、Opus 编解码、JPEG 解码和中文字库为第三方能力。固件镜像含所需运行资源，包括从 `xiaozhi-fonts` 构建进 SPIFFS 的普惠字体；组件版本见固件依赖锁文件，第三方资源仍适用各自条款。 |
 
 Chatkrox 自己实现或主导适配的是产品层：仅含两入口的桌面、通话与设置交互、Wi-Fi 扫描和重连协调、配置迁移与保配置刷写、Chatkrox 账号与设备绑定、安全设备身份、设备语音路径与既有网页通话的兼容、Krox 篮球动效及其状态接入，以及在目标板上做出的 TLS 内存、音频任务调度和端到端验证。设备专用 VAD 与服务端诊断由 Chatkrox 后端维护者完成。
+
+## 后端与网页
+
+后端依赖固定在 `backend/pyproject.toml`，实际版本以安装环境为准；各包版权与许可文本随包分发。
+
+| 组件 | 用途 | 许可 / 说明 |
+| --- | --- | --- |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | SenseVoice 推理 | Apache-2.0 |
+| SenseVoice-Small（ONNX 模型） | 语音识别模型 | 由 FunAudioLLM/SenseVoice 发布；模型文件不随仓库分发，需按上游模型许可单独获取 |
+| [openai](https://github.com/openai/openai-python) | DeepSeek / OpenAI 兼容 API 客户端 | Apache-2.0 |
+| [aiohttp](https://github.com/aio-libs/aiohttp) | HTTP / WebSocket 服务端 | Apache-2.0 AND MIT |
+| [PyAV (`av`)](https://github.com/PyAV-Org/PyAV) / FFmpeg | 音频 Opus 编解码 | PyAV 为 BSD-3-Clause；PyPI wheel 内嵌 FFmpeg 的许可取决于构建配置（可能是 LGPL/GPL），分发前需核对所用 wheel 的声明 |
+| [numpy](https://numpy.org/) | 音频数值处理 | BSD-3-Clause |
+| [edge-tts](https://github.com/rany2/edge-tts) | 可选 TTS 兜底 | LGPL-3.0-only；使用时还受其调用的微软在线语音服务条款约束 |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) / huggingface-hub | 可选 Whisper 识别路径 | MIT / Apache-2.0 |
+| livekit-agents、livekit、livekit-api、livekit-plugins-openai、livekit-plugins-silero | 可选旧 LiveKit 路径（`pip install -e ".[livekit]"`） | 以各包随发行版本附带的许可为准（当前为 Apache-2.0） |
+
+外部托管服务：DeepSeek API、MiniMax API、Tavily Search API，以及 edge-tts 使用的微软语音服务。这些服务不随仓库分发，使用时遵循各自的服务条款和数据处理政策。
+
+网页前端 `frontend/standalone/` 为自包含的 HTML/CSS/JS，无第三方前端库；图标与标志见 `frontend/standalone/assets/LOGO.md`（CC0 1.0）。
+
+## 自研部分
+
+除固件中列出的产品层工作外，`backend/` 的 VAD、SenseVoice/DeepSeek/MiniMax 集成、账号/设备/记忆/会话/搜索，以及网页 PWA 的入口与设置界面由 Chatkrox 实现。
