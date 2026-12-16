@@ -25,6 +25,7 @@ Chatkrox 自己实现或主导适配的是产品层：仅含两入口的桌面�
 | [aiohttp](https://github.com/aio-libs/aiohttp) | HTTP / WebSocket 服务端 | Apache-2.0 AND MIT |
 | [PyAV (`av`)](https://github.com/PyAV-Org/PyAV) / FFmpeg | 音频 Opus 编解码 | PyAV 为 BSD-3-Clause；PyPI wheel 内嵌 FFmpeg 的许可取决于构建配置（可能是 LGPL/GPL），分发前需核对所用 wheel 的声明 |
 | [numpy](https://numpy.org/) | 音频数值处理 | BSD-3-Clause |
+| [PyYAML](https://pyyaml.org/) | 健康日记 front matter 解析 | MIT |
 | [edge-tts](https://github.com/rany2/edge-tts) | 可选 TTS 兜底 | LGPL-3.0-only；使用时还受其调用的微软在线语音服务条款约束 |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) / huggingface-hub | 可选 Whisper 识别路径 | MIT / Apache-2.0 |
 | livekit-agents、livekit、livekit-api、livekit-plugins-openai、livekit-plugins-silero | 可选旧 LiveKit 路径（`pip install -e ".[livekit]"`） | 以各包随发行版本附带的许可为准（当前为 Apache-2.0） |
