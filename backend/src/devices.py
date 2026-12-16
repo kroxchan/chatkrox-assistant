@@ -194,3 +194,31 @@ def unbind(device_id):
 
 def active_count():
     return sum(1 for r in _load().values() if r.get('account'))
+
+def list_for_account(account_id):
+    """Bound devices for one account, oldest first."""
+    rows = []
+    for record in _load().values():
+        if record.get('account') == account_id:
+            rows.append({'device_id': record.get('device_id', ''),
+                         'bound_at': int(record.get('bound_at') or 0),
+                         'client_id': record.get('client_id', '')})
+    rows.sort(key=lambda r: r['bound_at'])
+    return rows
+
+
+def unbind_for_account(account_id, device_id):
+    """Detach a device from this account; it will ask for a new binding code."""
+    with _LOCK:
+        data = _load()
+        record = data.get(device_id)
+        if not record or record.get('account') != account_id:
+            return False
+        record['account'] = ''
+        record['token'] = ''
+        record['bound_at'] = 0
+        record['pending_code'] = ''
+        record['pending_expires'] = 0
+        data[device_id] = record
+        _save(data)
+        return True

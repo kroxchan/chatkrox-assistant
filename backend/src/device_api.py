@@ -249,9 +249,10 @@ async def device_voice_handler(request):
     session.voice = accounts.account_voice(account_id) or str(preset.get('voice', ''))[:200]
     session.deepseek_model = str(os.getenv('DEEPSEEK_MODEL', 'deepseek-chat'))
     session.tts_engine = 'minimax' if preset.get('engine') == 'minimax' else 'fast'
+    session.persona = accounts.account_persona(account_id)
     # stable per-device session so history survives reconnects
-    session.device_session_id = 'dev_' + record['device_id'].replace(':', '')
-    session.session_id = session.device_session_id
+    session.session_id = accounts.account_session(account_id)
+    session.device_session_id = session.session_id
     session.history = voice_ws.load_history(session.session_id)
     session.memory_facts = voice_ws.load_memory_facts(account_id)
     session.audio_format = 'opus'
@@ -324,6 +325,8 @@ async def device_voice_handler(request):
                     state = payload.get('state')
                     mode = payload.get('mode')
                     if state == 'start':
+                        session.sync_account_session()
+                        session.device_session_id = session.session_id
                         print(f'/device listen conn={conn} t={time.strftime("%H:%M:%S")} '
                               f'state=start mode={mode}', flush=True)
                         if mode == 'manual':

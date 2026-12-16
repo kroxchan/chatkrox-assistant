@@ -1,0 +1,1209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="chatkrox">
+<title>chatkrox</title>
+<link rel="icon" href="assets/favicon.ico?v=5" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=5">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=5">
+<link rel="apple-touch-icon" href="assets/logo-180.png?v=5">
+<link rel="manifest" href="manifest.webmanifest?v=5">
+<meta name="description" content="chatkrox — 对着浏览器说话就能聊的实时语音助手">
+<style>
+  :root { color-scheme: dark; --bg:#0b0b0c; --fg:#f2f2f2; --dim:#8a8a92; --line:#26262b; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body { display:flex; flex-direction:column; background:var(--bg); color:var(--fg); overflow:hidden;
+         font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+  header { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between;
+           padding:calc(env(safe-area-inset-top) + 14px) 18px 10px; font-size:14px; color:var(--dim); }
+  header .brand { display:flex; align-items:center; gap:9px; }
+  header .brand img { border-radius:8px; display:block; }
+  header button { background:none; border:1px solid var(--line); color:var(--dim); border-radius:999px;
+                  padding:6px 13px; font-size:13px; touch-action:manipulation; }
+  #banner { display:none; flex:0 0 auto; margin:0 14px 8px; padding:9px 12px; border-radius:10px;
+            background:#3a1d1d; color:#ffb4b4; font-size:13px; line-height:1.4; }
+  #banner.show { display:block; }
+  #captions { flex:1 1 auto; overflow-y:auto; padding:4px 18px 12px; display:flex; flex-direction:column; gap:12px;
+              -webkit-overflow-scrolling:touch; }
+  #empty { color:#4c4c54; font-size:15px; text-align:center; margin-top:36px; }
+  .line { font-size:16px; line-height:1.55; word-break:break-word; }
+  .line.user { color:var(--dim); }
+  .line.assistant { color:var(--fg); }
+  .line .who { display:block; font-size:11px; color:#5c5c64; margin-bottom:2px; letter-spacing:.08em; }
+  footer { flex:0 0 auto; padding:8px 18px calc(env(safe-area-inset-bottom) + 18px);
+           display:flex; flex-direction:column; align-items:center; gap:10px; }
+  #ring { width:132px; height:132px; border-radius:50%; border:1px solid #2c2c32; display:grid; place-items:center;
+          transition:border-color .2s, box-shadow .2s; }
+  #ring.live { border-color:#4d4d56; }
+  #ring.thinking { border-color:#6f6f7a; box-shadow:0 0 0 10px rgba(255,255,255,.03); }
+  #ring.speaking { border-color:#9a9aa6; box-shadow:0 0 0 16px rgba(255,255,255,.05); }
+  #bars { display:flex; gap:4px; align-items:center; height:38px; }
+  #bars i { width:3px; height:7px; border-radius:2px; background:#3c3c44; }
+  #ring.live #bars i, #ring.thinking #bars i, #ring.speaking #bars i { background:#9a9aa6; }
+  #state { font-size:14px; color:var(--dim); min-height:20px; letter-spacing:.05em; }
+  #call { width:100%; max-width:420px; height:54px; border-radius:999px; border:none; background:var(--fg); color:#0b0b0c;
+          font-size:16px; font-weight:600; touch-action:manipulation; }
+  #call.hangup { background:#2a2a30; color:var(--fg); }
+  #call:disabled { opacity:.55; }
+  #sheet { position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:flex-end; z-index:20; }
+  #sheet.show { display:flex; }
+  #panel { width:100%; background:#141416; border-radius:18px 18px 0 0; padding:18px 18px calc(env(safe-area-inset-bottom) + 18px);
+           display:flex; flex-direction:column; gap:8px; max-height:88vh; overflow-y:auto; }
+  #panel h2 { margin:0 0 4px; font-size:15px; font-weight:600; color:var(--fg); }
+  #panel label { font-size:12px; color:var(--dim); margin-top:6px; }
+  #panel textarea { width:100%; min-height:104px; flex:none; padding:12px 13px; border-radius:11px; border:1px solid var(--line);
+                     background:#1c1c1f; color:var(--fg); font-size:15px; line-height:1.5; font-family:inherit; resize:vertical; }
+  #panel input, #panel select { width:100%; padding:12px 13px; border-radius:11px; border:1px solid var(--line);
+                                background:#1c1c1f; color:var(--fg); font-size:15px; }
+  #panel .row { display:flex; gap:10px; margin-top:12px; }
+  #panel .row button { flex:1; padding:12px; border-radius:11px; border:none; font-size:15px; touch-action:manipulation; }
+  #panelClose { background:#26262b; color:var(--fg); }
+  #panelSave { background:var(--fg); color:#0b0b0c; font-weight:600; }
+  .hint { font-size:12px; color:#6a6a72; line-height:1.5; }
+
+  #splash { position:fixed; inset:0; z-index:100; background:#0b0b0c; display:grid; place-items:center;
+            transition:opacity .45s ease, visibility .45s; }
+  #splash.hide { opacity:0; visibility:hidden; }
+  .splash-mark { width:96px; height:96px; border-radius:26px; overflow:hidden;
+                 animation:pop .7s cubic-bezier(.2,.9,.3,1.4) both; }
+  .splash-mark img { width:100%; height:100%; display:block; }
+  .splash-name { margin-top:18px; font-size:15px; letter-spacing:.22em; color:#8a8a92; animation:fade .8s .25s both; }
+  @keyframes pop { from { transform:scale(.6); opacity:0 } to { transform:scale(1); opacity:1 } }
+  @keyframes fade { from { opacity:0 } to { opacity:1 } }
+  .view { position:fixed; inset:0 0 62px 0; display:none; flex-direction:column; }
+  .view.active { display:flex; }
+  .page { flex:1 1 auto; overflow-y:auto; padding:4px 18px 24px; display:flex; flex-direction:column; gap:10px;
+          -webkit-overflow-scrolling:touch; }
+  .field-label { font-size:12px; color:var(--dim); margin-top:6px; }
+  .section-title { display:flex; align-items:center; justify-content:space-between; margin:18px 0 4px;
+                   font-size:12px; color:var(--dim); letter-spacing:.06em; }
+  .row-actions { display:flex; gap:10px; margin-top:12px; }
+  button.primary { flex:1; padding:13px; border:none; border-radius:12px; background:var(--fg); color:#0b0b0c;
+                   font-size:15px; font-weight:600; }
+  button.ghost { padding:9px 14px; border:1px solid var(--line); border-radius:10px; background:none;
+                 color:var(--dim); font-size:13px; }
+  button.ghost.wide, button.danger.wide { width:100%; margin-top:10px; padding:12px; }
+  button.danger { border:1px solid #3a1d1d; border-radius:12px; background:none; color:#ffb4b4; font-size:14px; }
+  #memoryList { display:flex; flex-direction:column; gap:8px; }
+  .memory-item { display:flex; align-items:flex-start; gap:10px; padding:11px 12px; border-radius:12px;
+                 background:#141416; border:1px solid #1f1f24; }
+  .memory-item .k { font-size:12px; color:#6f6f7a; min-width:56px; padding-top:2px; }
+  .memory-item .v { flex:1; font-size:14px; color:var(--fg); line-height:1.45; word-break:break-word; }
+  .memory-item .ops { display:flex; gap:4px; }
+  .memory-item button { border:none; background:none; color:#6f6f7a; font-size:12px; padding:2px 5px; }
+  #tabbar { position:fixed; left:0; right:0; bottom:0; height:62px; display:flex; z-index:30;
+            background:rgba(14,14,16,.94); backdrop-filter:blur(12px); border-top:1px solid #1c1c20;
+            padding-bottom:env(safe-area-inset-bottom); }
+  #tabbar button { flex:1; border:none; background:none; color:#5c5c64; font-size:11px; display:flex;
+                   flex-direction:column; align-items:center; justify-content:center; gap:3px;
+                   touch-action:manipulation; }
+  #tabbar button .ico { font-size:17px; line-height:1; }
+  #tabbar button.active { color:var(--fg); }
+
+  #view-persona textarea, #view-settings textarea {
+    width:100%; min-height:130px; flex:none; padding:12px 13px; border-radius:11px;
+    border:1px solid var(--line); background:#141416; color:var(--fg);
+    font-size:15px; line-height:1.5; font-family:inherit; resize:vertical;
+  }
+  #view-settings input, #view-settings select {
+    width:100%; padding:12px 13px; border-radius:11px; border:1px solid var(--line);
+    background:#141416; color:var(--fg); font-size:15px;
+  }
+  #view-settings label { font-size:12px; color:var(--dim); margin-top:8px; }
+
+  /* onboarding: full screen, no tab bar */
+  body.onboarding #tabbar { display:none; }
+  body.onboarding .view { inset:0; }
+  #view-onboard h2 { font-size:18px; margin:6px 0 2px; }
+  #view-onboard label { font-size:12px; color:var(--dim); margin-top:12px; display:block; }
+  #view-onboard input { width:100%; padding:12px 13px; border-radius:11px; border:1px solid var(--line);
+                        background:#141416; color:var(--fg); font-size:15px; }
+  #view-onboard textarea { width:100%; min-height:120px; padding:12px 13px; border-radius:11px;
+                           border:1px solid var(--line); background:#141416; color:var(--fg);
+                           font-size:15px; line-height:1.5; font-family:inherit; }
+  .onboard-badge { display:inline-block; font-size:11px; color:#7a7a82; letter-spacing:.08em; margin:8px 0 2px; }
+  #view-onboard .primary, #view-onboard .ghost.wide { width:100%; flex:none; }
+
+  /* ---------- spacing / hierarchy pass ---------- */
+  .page { padding: 14px 18px 30px; gap: 12px; }
+  .field-label, #view-settings label { font-size: 12.5px; color: #8d8d96; margin-top: 14px; margin-bottom: 2px; }
+  #view-settings input, #view-settings select { padding: 14px 14px; border-radius: 12px; min-height: 50px; font-size: 15px; }
+  #view-settings textarea, #view-persona textarea { min-height: 150px; padding: 14px; border-radius: 12px; line-height: 1.6; }
+  .section-title { margin: 26px 0 8px; font-size: 12.5px; letter-spacing: .08em; }
+  button.primary { padding: 15px; border-radius: 14px; font-size: 15.5px; }
+  button.ghost.wide, button.danger.wide { padding: 14px; margin-top: 12px; }
+  .hint { font-size: 12.5px; line-height: 1.65; color: #7d7d87; }
+  .row-actions { margin-top: 16px; }
+  #view-onboard .page { padding-top: 22px; gap: 10px; }
+  #view-onboard h2 { font-size: 21px; margin: 10px 0 8px; letter-spacing: .01em; }
+  #view-onboard .onboard-badge { margin: 12px 0 4px; }
+  #view-onboard p.hint { font-size: 13px; line-height: 1.7; margin: 0 0 6px; }
+  #view-onboard label { margin-top: 20px; margin-bottom: 2px; font-size: 12.5px; }
+  #view-onboard input { padding: 15px 15px; border-radius: 13px; min-height: 52px; }
+  #view-onboard textarea { min-height: 170px; padding: 15px 15px; border-radius: 13px; }
+  #view-onboard .primary { margin-top: 22px !important; padding: 16px; border-radius: 14px; }
+  #view-onboard .ghost.wide { margin-top: 14px; padding: 14px; }
+
+  /* ---------- settings cards / account ---------- */
+  #tabbar button .ico { width:22px; height:22px; }
+  #tabbar button .ico svg { width:100%; height:100%; display:block; fill:none; stroke:currentColor;
+                            stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  .account-card { padding: 18px 18px 14px; border-radius: 16px; background: #141416; border: 1px solid #1f1f24; }
+  .account-card .acct-name { font-size: 22px; font-weight: 650; letter-spacing: .01em; margin-bottom: 8px; }
+  .account-card .acct-row { display: flex; justify-content: space-between; align-items: baseline;
+                            font-size: 13px; color: #8d8d96; padding: 5px 0; }
+  .account-card .acct-row b { color: #e6e6ea; font-weight: 550; font-size: 13px; }
+  .account-card .acct-id { margin-top: 8px; font-size: 11px; color: #5f5f68; letter-spacing: .04em; word-break: break-all; }
+  .card { border: 1px solid #1f1f24; border-radius: 16px; background: #141416; overflow: hidden; }
+  .card summary { list-style: none; cursor: pointer; display: flex; align-items: center;
+                  justify-content: space-between; padding: 16px 18px; font-size: 15px; color: #e9e9ee; }
+  .card summary::-webkit-details-marker { display: none; }
+  .card summary::after { content: ''; width: 7px; height: 7px; border-right: 1.5px solid #6f6f7a;
+                         border-bottom: 1.5px solid #6f6f7a; transform: rotate(45deg); margin-left: 10px;
+                         transition: transform .2s; }
+  .card[open] summary::after { transform: rotate(-135deg); }
+  .card-body { padding: 0 18px 18px; display: flex; flex-direction: column; gap: 10px; }
+  #view-settings .card-body label { font-size: 12px; color: #8d8d96; margin-top: 6px; margin-bottom: 0; }
+  #view-settings .card-body input, #view-settings .card-body select {
+    width: 100%; padding: 12px 13px; border-radius: 11px; border: 1px solid #2a2a32;
+    background: #1b1b20; color: #f2f2f2; font-size: 14px; min-height: 46px;
+  }
+  #view-settings .card-body .primary { width: 100%; margin-top: 4px; }
+  #view-settings .card-body .ghost.wide { margin-top: 4px; }
+
+  /* ---------- settings list & sub pages ---------- */
+  body.subpage #tabbar { display: none; }
+  body.subpage .view { inset: 0; }
+  .list { border: 1px solid #1f1f24; border-radius: 16px; background: #141416; overflow: hidden; }
+  .list-row { width: 100%; display: flex; align-items: center; justify-content: space-between;
+              padding: 17px 18px; border: 0; border-bottom: 1px solid #1f1f24;
+              background: none; color: #e9e9ee; font-size: 15px; text-align: left; }
+  .list-row:last-child { border-bottom: 0; }
+  .list-row:active { background: #1a1a1f; }
+  .list-row::after { content: ''; width: 8px; height: 8px; border-top: 1.5px solid #6f6f7a;
+                     border-right: 1.5px solid #6f6f7a; transform: rotate(45deg); }
+  header.subhead { justify-content: flex-start; gap: 14px; }
+  header.subhead .back { border: 0; background: none; color: #8a8a92; font-size: 14px; padding: 0; }
+  header.subhead .subtitle { color: #e9e9ee; font-size: 15px; }
+  #view-custom input, #view-custom select, #view-activate input, #view-bind input {
+    width: 100%; padding: 14px 14px; border-radius: 12px; border: 1px solid #2a2a32;
+    background: #1b1b20; color: #f2f2f2; font-size: 15px; min-height: 50px; }
+  #view-custom label { font-size: 12.5px; color: #8d8d96; margin-top: 8px; }
+  #view-custom .primary, #view-activate .primary, #view-bind .primary,
+  #view-custom .ghost.wide { width: 100%; flex: none; }
+  #view-custom .page, #view-activate .page, #view-bind .page { gap: 12px; padding-top: 12px; }
+
+  .device-row { display:flex; align-items:center; justify-content:space-between; gap:10px;
+                padding:10px 12px; border-radius:11px; background:#141416; border:1px solid #1f1f24; margin:8px 0; }
+  .device-row .device-id { font-size:13px; color:#c9c9d0; letter-spacing:.02em; word-break:break-all; }
+  .device-row button { flex:none; padding:6px 12px; font-size:12px; }
+  .device-empty { font-size:12.5px; color:#7d7d87; padding:4px 0; }
+</style>
+</head>
+<body>
+<div id="splash">
+  <div class="splash-mark"><img src="assets/logo-512.png" alt=""></div>
+  <div class="splash-name">chatkrox</div>
+</div>
+
+<div class="view active" id="view-home">
+<header><span class="brand"><img src="assets/logo-64.png?v=5" alt="" width="26" height="26">chatkrox</span><button id="newSessionTop" type="button">新会话</button></header>
+<div id="banner"></div>
+<div id="captions"><div id="empty">点下面按钮开始，然后直接说话。</div></div>
+<footer>
+  <div id="ring"><div id="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+  <div id="state">未开始</div>
+  <button id="unlock" type="button" style="display:none;max-width:420px;width:100%;padding:10px;border-radius:999px;border:1px solid #2a2a2e;background:#1c1c1f;color:#f2f2f2;font-size:14px;">听不到声音？点这里开启播放</button>
+  <button id="call">开始通话</button>
+</footer>
+</div>
+
+<div class="view" id="view-persona">
+  <header><span class="brand"><img src="assets/logo-64.png?v=6" alt="" width="24" height="24">人设</span></header>
+  <div class="page">
+    <label class="field-label">角色设定（Persona）</label>
+    
+    <textarea id="persona" rows="4" maxlength="4000" placeholder="例如：你是一位耐心的英语口语教练，每次只问一个问题。"></textarea>
+    <div class="row-actions"><button id="personaSave" type="button" class="primary">保存人设</button></div>
+    <div class="section-title"><span>它记得的事</span><button id="memoryRefresh" type="button" class="ghost">刷新</button></div>
+    <div id="memoryList"><div class="hint">还没有记忆，聊几句它就记住了。</div></div>
+    <div class="section-title"><span>上次聊到</span></div>
+    <div id="summaryList"><div class="hint">—</div></div>
+  </div>
+</div>
+
+<div class="view" id="view-settings">
+  <header><span class="brand"><img src="assets/logo-64.png?v=6" alt="" width="24" height="24">设置</span></header>
+  <div class="page">
+    <div id="accountInfo" class="account-card">读取中…</div>
+    <div class="list">
+      <button type="button" class="list-row" data-sub="custom"><span>自定义设置</span></button>
+      <button type="button" class="list-row" data-sub="activate"><span>切换激活码</span></button>
+      <button type="button" class="list-row" data-sub="bind"><span>设备绑定</span></button>
+    </div>
+    <button id="factoryReset" type="button" class="danger wide">恢复出厂设置</button>
+  </div>
+</div>
+
+<div class="view" id="view-custom">
+  <header class="subhead"><button type="button" class="back" data-back>返回</button><span class="subtitle">自定义设置</span></header>
+  <div class="page">
+    <label>后端访问口令</label>
+    <input id="access" type="password" placeholder="48 位访问口令" autocomplete="off">
+    <label>DeepSeek Key</label>
+    <input id="ds" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false">
+    <label>MiniMax Key</label>
+    <input id="mm" type="password" placeholder="可选" autocomplete="off" spellcheck="false">
+    <label>Tavily 搜索 Key</label>
+    <input id="tavily" type="password" placeholder="tvly-..." autocomplete="off" spellcheck="false">
+    <label>语音引擎</label>
+    <select id="engine"><option value="fast">内置音色 · 响应更快</option><option value="minimax">MiniMax 音色 · 更像真人</option></select>
+    <label>音色 ID</label>
+    <input id="voice" placeholder="Chinese (Mandarin)_Lyrical_Voice">
+    <label>TTS 模型</label>
+    <select id="ttsModel">
+      <option value="speech-2.8-turbo">speech-2.8-turbo · 快，支持语气词</option>
+      <option value="speech-2.8-hd">speech-2.8-hd · 更自然，支持语气词</option>
+      <option value="speech-2.6-turbo">speech-2.6-turbo · 旧版</option>
+      <option value="speech-2.6-hd">speech-2.6-hd · 旧版</option>
+      <option value="speech-02-turbo">speech-02-turbo · 旧版</option>
+    </select>
+    <button id="query" type="button" class="ghost wide">查询可用声音</button>
+    <select id="voiceList" style="display:none"></select>
+    <label>DeepSeek 模型</label>
+    <input id="model" value="deepseek-chat">
+    <button id="panelSave" type="button" class="primary">保存</button>
+  </div>
+</div>
+
+<div class="view" id="view-activate">
+  <header class="subhead"><button type="button" class="back" data-back>返回</button><span class="subtitle">切换激活码</span></header>
+  <div class="page">
+    <input id="activation" placeholder="输入新的激活码" autocomplete="off" spellcheck="false">
+    <button id="activate" type="button" class="primary">激活</button>
+  </div>
+</div>
+
+<div class="view" id="view-bind">
+  <header class="subhead"><button type="button" class="back" data-back>返回</button><span class="subtitle">设备绑定</span></header>
+  <div class="page">
+    <label>绑定新设备 · 输入设备屏幕上的六位码</label>
+    <input id="bindCode" placeholder="六位数字" inputmode="numeric" maxlength="6" autocomplete="off">
+    <button id="bindBtn" type="button" class="primary">绑定 ESP32</button>
+    <p id="bindMsg" class="hint"></p>
+    <div class="field-label" style="margin-top:22px;">已绑定设备</div>
+    <div id="deviceList"></div>
+  </div>
+</div>
+
+<div class="view" id="view-onboard">
+  <header><span class="brand"><img src="assets/logo-64.png?v=6" alt="" width="24" height="24">chatkrox</span></header>
+  <div class="page">
+    <div id="obStep1">
+      <div class="onboard-badge">第一步 · 开始</div>
+      <h2>输入邀请码</h2>
+      <p class="hint">一个邀请码就是一个账号。网页、App 和 ESP32 共用这个人的记忆、人设和额度。</p>
+      <label>邀请码</label>
+      <input id="obCode" placeholder="KROX-XXXX-XXXX" autocomplete="off" spellcheck="false">
+      <button id="obActivate" type="button" class="primary" style="margin-top:14px;">激活账号</button>
+    </div>
+    <div id="obStep2" style="display:none">
+      <div class="onboard-badge">第二步 · 设备</div>
+      <h2>绑定 ESP32</h2>
+      <p class="hint">设备屏幕上会显示六位绑定码。填在这里，设备就连到这个账号。以后也可以再绑。</p>
+      <label>设备码（六位数字）</label>
+      <input id="obDeviceCode" placeholder="123456" inputmode="numeric" maxlength="6" autocomplete="off">
+      <button id="obBind" type="button" class="primary" style="margin-top:14px;">绑定设备</button>
+      <button id="obSkipBind" type="button" class="ghost wide">稍后再说</button>
+      <div id="obDeviceList"></div>
+    </div>
+    <div id="obStep3" style="display:none">
+      <div class="onboard-badge">第三步 · 人设</div>
+      <h2>它是什么样的人</h2>
+      <p class="hint">人设存在账号上，网页和 ESP32 共用。留空也可以。</p>
+      <label>人设</label>
+      <textarea id="obPersona" rows="5" maxlength="4000" placeholder="例如：你是一个说话很直接、偶尔损人的朋友。"></textarea>
+      <button id="obPersonaSave" type="button" class="primary" style="margin-top:14px;">保存并进入 chatkrox</button>
+      <button id="obSkipPersona" type="button" class="ghost wide">先不设</button>
+    </div>
+    <p id="obMsg" class="hint"></p>
+  </div>
+</div>
+
+<nav id="tabbar">
+  <button data-view="home" class="active"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 16 0"/><path d="M8 12a4 4 0 0 1 8 0"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg></span>通话</button>
+  <button data-view="persona"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c.5-3.4 3.4-5.4 7-5.4s6.5 2 7 5.4"/></svg></span>人设</button>
+  <button data-view="settings"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 12h4"/><path d="M12 12h8"/><circle cx="10" cy="12" r="2"/><path d="M4 17h8"/><path d="M16 17h4"/><circle cx="14" cy="17" r="2"/></svg></span>设置</button>
+</nav>
+
+
+<script>
+const K = { ds: 'voice-ws:deepseek', mm: 'voice-ws:minimax', voice: 'voice-ws:voice', model: 'voice-ws:model', engine: 'voice-ws:engine', persona: 'voice-ws:persona', ttsModel: 'voice-ws:ttsmodel', session: 'voice-ws:session', account: 'voice-ws:account', tavily: 'voice-ws:tavily' };
+const $ = (id) => document.getElementById(id);
+let ws = null, micCtx = null, playCtx = null, processor = null, stream = null;
+let playing = false, nextPlayTime = 0, sources = [];
+let interruptMs = 0;
+
+function banner(text, error) {
+  const el = $('banner');
+  if (!text) { el.classList.remove('show'); el.textContent = ''; return; }
+  el.textContent = text;
+  el.classList.toggle('show', true);
+  el.style.background = error ? '#3a1d1d' : '#1d2a22';
+  el.style.color = error ? '#ffb4b4' : '#a8e0b8';
+  clearTimeout(banner._t);
+  if (!error) banner._t = setTimeout(() => banner(''), 3500);
+}
+function setState(text, mode) {
+  $('state').textContent = text;
+  $('ring').className = mode || '';
+}
+function cleanEmo(text) { return (text || '').replace(/\[emo:[a-z]*\]?/g, ''); }
+let transcript = [];
+const TRANSCRIPT_KEY = 'voice-ws:transcript';
+
+function persistTranscript() {
+  try { localStorage.setItem(TRANSCRIPT_KEY, JSON.stringify(transcript.slice(-120))); } catch (e) { /* storage full */ }
+}
+
+function loadTranscript() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TRANSCRIPT_KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter((m) => m && typeof m.text === 'string' && (m.role === 'user' || m.role === 'assistant')) : [];
+  } catch (e) { return []; }
+}
+
+function paintLine(role, text, streaming) {
+  $('empty')?.remove();
+  const div = document.createElement('div');
+  div.className = 'line ' + role;
+  const who = document.createElement('span');
+  who.className = 'who';
+  who.textContent = role === 'user' ? '你' : '助手';
+  const body = document.createElement('span');
+  body.textContent = text;
+  div.append(who, body);
+  div.dataset.streaming = streaming ? '1' : '0';
+  $('captions').appendChild(div);
+  $('captions').scrollTop = $('captions').scrollHeight;
+  return div;
+}
+
+function addLine(role, text, streaming) {
+  const el = paintLine(role, text, streaming);
+  transcript.push({ role, text });
+  el.dataset.tIdx = String(transcript.length - 1);
+  persistTranscript();
+  return el;
+}
+
+function restoreTranscript() {
+  transcript = loadTranscript();
+  transcript.forEach((item) => paintLine(item.role, item.text, false));
+}
+function resampleTo16k(input, fromRate) {
+  if (!fromRate || fromRate === 16000) return input;
+  const ratio = fromRate / 16000;
+  const outLen = Math.max(1, Math.floor(input.length / ratio));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const idx = Math.floor(pos);
+    const frac = pos - idx;
+    const a = input[idx] || 0;
+    const b = input[idx + 1] === undefined ? a : input[idx + 1];
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+function toInt16(input) {
+  const out = new Int16Array(input.length);
+  for (let i = 0; i < input.length; i++) {
+    const s = input[i] < -1 ? -1 : input[i] > 1 ? 1 : input[i];
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return out;
+}
+function levelOf(input) {
+  let sum = 0;
+  for (let i = 0; i < input.length; i += 4) sum += input[i] * input[i];
+  return Math.sqrt(sum / (input.length / 4));
+}
+function stopPlayback() {
+  sources.forEach((s) => { try { s.stop(); } catch (e) {} });
+  sources = [];
+  playing = false;
+  nextPlayTime = 0;
+}
+function enqueuePcm(arrayBuffer) {
+  if (!playCtx) return;
+  if (playCtx.state === 'suspended') { playCtx.resume().catch(() => {}); }
+  const samples = new Int16Array(arrayBuffer);
+  if (!samples.length) return;
+  const audio = playCtx.createBuffer(1, samples.length, 24000);
+  const channel = audio.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) channel[i] = samples[i] / 32768;
+  const src = playCtx.createBufferSource();
+  src.buffer = audio;
+  src.connect(playCtx.destination);
+  const now = playCtx.currentTime;
+  if (!playing || nextPlayTime < now) nextPlayTime = now + 0.25;
+  src.start(nextPlayTime);
+  nextPlayTime += audio.duration;
+  playing = true;
+  sources.push(src);
+  src.onended = () => {
+    sources = sources.filter((s) => s !== src);
+    if (!sources.length) { playing = false; setState('聆听中', 'live'); }
+  };
+}
+
+function loadSettings() {
+  $('access').value = localStorage.getItem('voice-ws:access') || '';
+  $('ds').value = localStorage.getItem(K.ds) || '';
+  $('mm').value = localStorage.getItem(K.mm) || '';
+  $('tavily').value = localStorage.getItem(K.tavily) || '';
+  $('voice').value = localStorage.getItem(K.voice) || 'Chinese (Mandarin)_Lyrical_Voice';
+  let savedModel = localStorage.getItem(K.model) || 'deepseek-chat'
+  if (savedModel === 'deepseek-flash') { savedModel = 'deepseek-chat'; localStorage.setItem(K.model, savedModel); }
+  $('model').value = savedModel;
+  $('engine').value = localStorage.getItem(K.engine) || 'fast';
+  $('ttsModel').value = localStorage.getItem(K.ttsModel) || 'speech-2.8-turbo';
+  $('persona').value = localStorage.getItem(K.persona) || '';
+  if ($('activation')) $('activation').value = localStorage.getItem('voice-ws:code') || '';
+}
+
+
+$('panelSave').onclick = () => {
+  localStorage.setItem('voice-ws:access', $('access').value.trim());
+  localStorage.setItem(K.ds, $('ds').value.trim());
+  localStorage.setItem(K.mm, $('mm').value.trim());
+  localStorage.setItem(K.tavily, $('tavily').value.trim());
+  localStorage.setItem(K.voice, $('voice').value.trim() || 'Chinese (Mandarin)_Lyrical_Voice');
+  localStorage.setItem(K.model, $('model').value.trim() || 'deepseek-chat');
+  localStorage.setItem(K.engine, $('engine').value || 'fast');
+  localStorage.setItem(K.ttsModel, $('ttsModel').value || 'speech-2.8-turbo');
+  localStorage.setItem(K.persona, ($('persona').value || '').slice(0, 4000));
+  switchView('home');
+  banner('设置已保存。');
+};
+
+$('query').onclick = async () => {
+  const access = ((($('access')?.value) || localStorage.getItem('voice-ws:access') || '') + '').trim();
+  if (access.length < 32) { banner('后端访问口令没填：在设置页最上面那一栏', true); switchView('settings'); return; }
+  localStorage.setItem('voice-ws:access', access);
+  const key = (($('mm').value || localStorage.getItem(K.mm) || '') + '').trim();
+  if (key.length < 16) { banner('先填写 MiniMax Key 再查询。', true); return; }
+  $('query').disabled = true;
+  $('query').textContent = '查询中…';
+  try {
+    const res = await fetch('/minimax/voices', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+      body: JSON.stringify({ minimaxKey: key, minimaxRegion: 'cn' })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    const voices = data.voices || [];
+    const list = $('voiceList');
+    list.innerHTML = '';
+    voices.forEach((v) => {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = v.name && v.name !== v.id ? v.name + ' · ' + v.id : v.id;
+      list.appendChild(opt);
+    });
+    list.style.display = voices.length ? 'block' : 'none';
+    list.onchange = () => { $('voice').value = list.value; };
+    banner('拿到 ' + voices.length + ' 个音色，选一个再保存。');
+  } catch (err) {
+    banner('查询失败：' + (err.message || '未知错误'), true);
+  } finally {
+    $('query').disabled = false;
+    $('query').textContent = '查询可用声音';
+  }
+};
+
+async function startCall() {
+  const accessKey = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (accessKey.length < 32) { switchView('settings'); banner('请先填写后端访问口令。', true); return; }
+  const dsKey = (localStorage.getItem(K.ds) || '').trim();
+  const serverManaged = !!(localStorage.getItem(K.account) || '');
+  if (!serverManaged && !/^sk-[A-Za-z0-9_-]{12,120}$/.test(dsKey)) {
+    switchView('settings');
+    banner('请先填写 DeepSeek Key。', true);
+    return;
+  }
+  $('call').disabled = true;
+  setState('正在请求麦克风…');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  } catch (err) {
+    $('call').disabled = false;
+    setState('未开始');
+    banner('麦克风不可用：' + (err.name || err.message) + '。请点地址栏图标允许后重试。', true);
+    return;
+  }
+  const scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  ws = new WebSocket(scheme + location.host + '/voice');
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => ws.send(JSON.stringify({
+    type: 'start', access: accessKey, deepseekKey: serverManaged ? '' : dsKey,
+    tavilyKey: (localStorage.getItem(K.tavily) || '').trim(),
+    minimaxKey: (localStorage.getItem(K.mm) || '').trim(),
+    region: 'cn', model: 'speech-2.8-turbo',
+    deepseekModel: (localStorage.getItem(K.model) || 'deepseek-chat'),
+    ttsEngine: (localStorage.getItem(K.engine) || 'fast'),
+    voice: localStorage.getItem(K.voice) || 'Chinese (Mandarin)_Lyrical_Voice',
+    persona: (localStorage.getItem(K.persona) || '').slice(0, 4000),
+    accountId: (localStorage.getItem(K.account) || ''),
+    sessionId: (function () { let id = localStorage.getItem(K.session); if (!id) { id = crypto.randomUUID(); localStorage.setItem(K.session, id); } return id; })(),
+  }));
+  ws.onmessage = (event) => {
+    if (typeof event.data === 'string') {
+      let msg; try { msg = JSON.parse(event.data); } catch (e) { return; }
+      if (msg.type === 'ready') { banner('已连接，直接说话就行。'); }
+      else if (msg.type === 'state') {
+        if (msg.state === 'listening') { if (!playing) setState('聆听中', 'live'); }
+        else if (msg.state === 'thinking') setState('思考中', 'thinking');
+        else if (msg.state === 'speaking') setState('回应中', 'speaking');
+      }
+      else if (msg.type === 'final') addLine('user', msg.text, false);
+      else if (msg.type === 'assistant_delta') {
+        const last = $('captions').lastElementChild;
+        const piece = cleanEmo(msg.text);
+        if (last && last.dataset.streaming === '1') { last.lastChild.textContent = cleanEmo(last.lastChild.textContent + piece); const idx = Number(last.dataset.tIdx); if (transcript[idx]) { transcript[idx].text = last.lastChild.textContent; persistTranscript(); } }
+        else addLine('assistant', piece, true);
+        $('captions').scrollTop = $('captions').scrollHeight;
+      }
+      else if (msg.type === 'notice') banner(msg.text);
+      else if (msg.type === 'error') {
+        const map = {
+          deepseek_key_rejected: 'DeepSeek Key 无效',
+          access_key_rejected: '后端口令不匹配',
+          llm_failed: '模型调用失败',
+          tts_failed: '语音合成失败',
+          stt_failed: '语音识别失败'
+        };
+        banner((map[msg.code] || msg.code || '出错了') + (msg.detail ? '：' + msg.detail : ''), true);
+        setState('聆听中', 'live');
+      }
+    } else if (event.data instanceof ArrayBuffer) {
+      enqueuePcm(event.data);
+    }
+  };
+  ws.onclose = (event) => {
+    if (event && event.code === 1008) {
+      banner('连接被拒绝：口令不对或连接超时，去设置里检查一下', true);
+      if ($('call').classList.contains('hangup')) hangup();
+      return;
+    }
+    if ($('call').classList.contains('hangup')) hangup();
+  };
+  ws.onerror = () => { if (ws && ws.readyState !== 1) banner('连接语音服务失败：' + location.host + '（检查网络或证书）', true); };
+
+  micCtx = new AudioContext({ sampleRate: 16000 });
+  const source = micCtx.createMediaStreamSource(stream);
+  processor = micCtx.createScriptProcessor(2048, 1, 1);
+  processor.onaudioprocess = (event) => {
+    const input = event.inputBuffer.getChannelData(0);
+    const level = levelOf(input);
+    if (playing && level > 0.055) {
+      interruptMs += 128;
+      if (interruptMs >= 480) {
+        interruptMs = 0;
+        stopPlayback();
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'interrupt' }));
+        setState('聆听中', 'live');
+      }
+    } else if (!playing || level <= 0.03) {
+      interruptMs = 0;
+    }
+    if (ws && ws.readyState === 1) ws.send(toInt16(resampleTo16k(input, micCtx.sampleRate)));
+  };
+  source.connect(processor);
+  processor.connect(micCtx.destination);
+  playCtx = new AudioContext({ sampleRate: 24000 });
+  $('call').textContent = '挂断';
+  $('call').classList.add('hangup');
+  $('call').disabled = false;
+  setState('聆听中', 'live');
+  $('unlock').style.display = 'block';
+}
+
+function hangup() {
+  if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+  if (processor) { try { processor.disconnect(); } catch (e) {} processor = null; }
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  if (micCtx) { try { micCtx.close(); } catch (e) {} micCtx = null; }
+  stopPlayback();
+  if (playCtx) { try { playCtx.close(); } catch (e) {} playCtx = null; }
+  $('call').textContent = '开始通话';
+  const _u = $('unlock'); if (_u) _u.style.display = 'none';
+  $('call').classList.remove('hangup');
+  setState('未开始');
+  setTimeout(() => syncTranscriptFromServer(true), 300);
+}
+$('call').onclick = () => {
+  if ($('call').classList.contains('hangup')) hangup();
+  else startCall();
+};
+const _activate = $('activate');
+if (_activate) {
+  _activate.onclick = async () => {
+    const code = (($('activation')?.value) || '').trim();
+    if (!code) { banner('先填激活码', true); return; }
+    _activate.disabled = true;
+    _activate.textContent = '激活中…';
+    try {
+      await activateWithCode(code);
+      loadSettings();
+      banner('激活成功');
+    } catch (err) {
+      if (err.cancelled) { banner('已取消切换'); return; }
+      const map = { invalid_code: '激活码不对', activation_disabled: '服务端没开激活', preset_missing: '服务端没放预设文件' };
+      banner('激活失败：' + (map[err.message] || err.message || '未知错误'), true);
+    } finally {
+      _activate.disabled = false;
+      _activate.textContent = '激活';
+    }
+  };
+}
+async function startNewSession() {
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (account && access.length >= 32) {
+    try {
+      const res = await fetch('/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+        body: JSON.stringify({ account, new_session: true })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      if (data.session) localStorage.setItem(K.session, data.session);
+    } catch (err) {
+      banner('新会话失败：' + (err.message || '未知'), true);
+      return;
+    }
+  } else {
+    localStorage.setItem(K.session, crypto.randomUUID());
+  }
+  transcript = [];
+  localStorage.removeItem(TRANSCRIPT_KEY);
+  _serverTranscriptSig = '';
+  const box = document.getElementById('captions');
+  if (box) box.innerHTML = '<div id="empty">点下面按钮开始，然后直接说话。</div>';
+  banner('已开启新会话，网页和 ESP32 的上下文都刷新了');
+  syncTranscriptFromServer(true);
+}
+const _newSessionTop = $('newSessionTop');
+if (_newSessionTop) _newSessionTop.onclick = startNewSession;
+// 清除本机 Key 的按钮已删除：Key 由服务端托管，本地不留存 }
+const _unlock = $('unlock');
+if (_unlock) { _unlock.onclick = async () => { try { if (playCtx) { await playCtx.resume(); } } catch (e) {} banner('已尝试恢复播放，请再听一次'); }; }
+
+// ---------------------------------------------------------------- app shell
+function switchView(name, remember = true) {
+  const needsAccount = ['home', 'persona', 'settings', 'custom', 'activate', 'bind'].includes(name);
+  if (needsAccount) {
+    const acct = localStorage.getItem(K.account) || '';
+    const acc = (localStorage.getItem('voice-ws:access') || '').trim();
+    if (!acct || acc.length < 32) {
+      switchView('onboard', false);
+      showOnboardStep(1);
+      return;
+    }
+  }
+  document.body.classList.toggle('onboarding', name === 'onboard');
+  document.body.classList.toggle('subpage', name === 'custom' || name === 'activate' || name === 'bind');
+  document.querySelectorAll('.view').forEach((el) => el.classList.toggle('active', el.id === 'view-' + name));
+  document.querySelectorAll('#tabbar button').forEach((el) => el.classList.toggle('active', el.dataset.view === name));
+  if (remember) { try { localStorage.setItem('voice-ws:view', name); } catch (e) {} }
+  if (name === 'persona') { loadMemory(); loadPersonaFromServer(); }
+  if (name === 'settings') refreshAccountInfo();
+  if (name === 'bind') loadDeviceStatus('deviceList');
+}
+
+// No account yet -> onboarding. Otherwise restore the last tab.
+(function restoreView() {
+  let hasAccount = false;
+  try {
+    hasAccount = !!(localStorage.getItem(K.account) && localStorage.getItem('voice-ws:access'));
+  } catch (e) {}
+  if (!hasAccount) { switchView('onboard', false); showOnboardStep(1); return; }
+  let target = 'home';
+  let seen = false;
+  try {
+    seen = localStorage.getItem('voice-ws:seen') === '1';
+    const saved = localStorage.getItem('voice-ws:view');
+    if (seen && (saved === 'home' || saved === 'persona' || saved === 'settings')) target = saved;
+    localStorage.setItem('voice-ws:seen', '1');
+  } catch (e) {}
+  switchView(target, false);
+})();
+
+document.querySelectorAll('#tabbar button').forEach((btn) => {
+  btn.onclick = () => switchView(btn.dataset.view);
+});
+document.querySelectorAll('.list-row[data-sub]').forEach((btn) => {
+  btn.onclick = () => switchView(btn.dataset.sub, false);
+});
+document.querySelectorAll('[data-back]').forEach((btn) => {
+  btn.onclick = () => switchView('settings', false);
+});
+
+// splash: hold briefly, then fade
+(function () {
+  const splash = document.getElementById('splash');
+  if (!splash) return;
+  const seen = sessionStorage.getItem('voice-ws:splash');
+  const wait = seen ? 320 : 1150;
+  setTimeout(() => { splash.classList.add('hide'); sessionStorage.setItem('voice-ws:splash', '1'); }, wait);
+})();
+
+async function refreshAccountInfo() {
+  const box = document.getElementById('accountInfo');
+  if (!box) return;
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (!account) {
+    box.innerHTML = '还没激活 —— 在上面填激活码，激活后这里会显示身份和用量';
+    return;
+  }
+  box.innerHTML = '账号：<code>' + account + '</code>'
+    + '<br>口令：' + (access ? '已保存' : '缺，去上面填')
+    + '<br>读取用量…';
+  if (!access) return;
+  try {
+    const res = await fetch('/account?account=' + encodeURIComponent(account), {
+      headers: { Authorization: 'Bearer ' + access }
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    const name = data.label ? data.label : '（未命名）';
+    box.innerHTML = '<div class="acct-name">' + escapeHtml(name) + '</div>'
+      + '<div class="acct-row"><span>今日对话</span><b>' + data.todayTurns + ' / ' + data.dailyLimit + ' 轮</b></div>'
+      + '<div class="acct-row"><span>记忆</span><b>' + data.facts + ' 条事实 · ' + data.summaries + ' 段摘要</b></div>'
+      + '<div class="acct-id">' + escapeHtml(data.account) + '</div>';
+  } catch (err) {
+    box.innerHTML = '<b>' + escapeHtml(account) + '</b><br>用量读取失败：' + escapeHtml(err.message || '未知');
+  }
+}
+
+// Factory reset: wipe every local setting, then optionally clear server memory too.
+const _factoryReset = document.getElementById('factoryReset');
+if (_factoryReset) {
+  _factoryReset.onclick = async () => {
+    const account = localStorage.getItem(K.account) || '';
+    const hasMemory = account !== '';
+    const accountLabel = document.getElementById('accountInfo')?.innerText.split('\n')[0] || '未激活';
+    const typed = prompt(
+      '这会清空这台设备的全部设置：激活状态、口令、人设、Key、会话。\n' +
+      '当前账号：' + accountLabel + '\n\n' +
+      '清空后要重新输入邀请码才能用。确认请输入「清空」两个字：');
+    if (typed !== '清空') return;
+    let wipeMemory = false;
+    if (hasMemory) {
+      wipeMemory = confirm('是否连服务器上的记忆一起删掉？\n\n确定 = 全部删除（不可恢复）\n取消 = 只清本机，记忆保留');
+    }
+    if (wipeMemory && account) {
+      const access = (localStorage.getItem('voice-ws:access') || '').trim();
+      try {
+        await fetch('/memory', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+          body: JSON.stringify({ account, action: 'clear' })
+        });
+      } catch (e) { /* network failure should not block the local reset */ }
+    }
+    Object.keys(localStorage).forEach((key) => {
+      if (key.startsWith('voice-ws:')) localStorage.removeItem(key);
+    });
+    sessionStorage.removeItem('voice-ws:transcript');
+    sessionStorage.removeItem('voice-ws:splash');
+    location.reload();
+  };
+}
+
+async function loadMemory() {
+  const list = document.getElementById('memoryList');
+  const summary = document.getElementById('summaryList');
+  if (!list) return;
+  const account = localStorage.getItem(K.account) || '';
+  if (!account) {
+    list.innerHTML = '<div class="hint">还没激活账号，记忆是按账号存的。</div>';
+    if (summary) summary.innerHTML = '<div class="hint">—</div>';
+    return;
+  }
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (!access) {
+    list.innerHTML = '<div class="hint">缺后端口令，去设置页填一下。</div>';
+    return;
+  }
+  list.innerHTML = '<div class="hint">读取中…</div>';
+  try {
+    const res = await fetch('/memory?account=' + encodeURIComponent(account), {
+      headers: { Authorization: 'Bearer ' + access }
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    renderMemory(data.facts || []);
+    if (summary) {
+      const items = data.summaries || [];
+      summary.innerHTML = items.length
+        ? items.slice().reverse().map((s) => {
+            const when = new Date(s.ts * 1000).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+            return '<div class="memory-item"><span class="k">' + when + '</span><span class="v">' + escapeHtml(s.text) + '</span></div>';
+          }).join('')
+        : '<div class="hint">—</div>';
+    }
+  } catch (err) {
+    list.innerHTML = '<div class="hint">读取失败：' + escapeHtml(err.message || '未知错误') + '</div>';
+  }
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function renderMemory(facts) {
+  const list = document.getElementById('memoryList');
+  if (!list) return;
+  if (!facts.length) {
+    list.innerHTML = '<div class="hint">还没有记忆，聊几句它就记住了。</div>';
+    return;
+  }
+  list.innerHTML = facts.map((f) => {
+    const label = f.k.startsWith('relation_') ? f.k.slice(9) : f.k;
+    return '<div class="memory-item" data-k="' + escapeHtml(f.k) + '">'
+      + '<span class="k">' + escapeHtml(label) + '</span>'
+      + '<span class="v">' + escapeHtml(f.v) + '</span>'
+      + '<span class="ops"><button data-op="edit">改</button><button data-op="del">删</button></span>'
+      + '</div>';
+  }).join('');
+  list.querySelectorAll('.memory-item').forEach((row) => {
+    const key = row.dataset.k;
+    row.querySelector('[data-op="del"]').onclick = () => memoryAction('delete', key, '');
+    row.querySelector('[data-op="edit"]').onclick = () => {
+      const current = row.querySelector('.v').textContent;
+      const next = prompt('修改「' + key + '」', current);
+      if (next && next !== current) memoryAction('update', key, next);
+    };
+  });
+}
+
+async function memoryAction(action, key, value) {
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (!account || !access) { banner('还没有激活账号或口令', true); return; }
+  try {
+    const res = await fetch('/memory', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+      body: JSON.stringify({ account, action, k: key, v: value })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    renderMemory(data.facts || []);
+    banner(action === 'delete' ? '已删除这条记忆' : '已更新');
+  } catch (err) {
+    banner('操作失败：' + (err.message || '未知错误'), true);
+  }
+}
+
+const _personaSave = document.getElementById('personaSave');
+if (_personaSave) {
+  _personaSave.onclick = async () => {
+    const value = (document.getElementById('persona').value || '').slice(0, 4000);
+    localStorage.setItem(K.persona, value);
+    const ok = await savePersonaToServer(value);
+    banner(ok ? '人设已保存，网页和 ESP32 都会用' : '人设已存到本机，同步服务器失败', !ok);
+  };
+}
+const _memoryRefresh = document.getElementById('memoryRefresh');
+if (_memoryRefresh) _memoryRefresh.onclick = () => loadMemory();
+
+
+// ---------------------------------------------------------------- onboarding
+function showOnboardStep(n) {
+  ['obStep1', 'obStep2', 'obStep3'].forEach((id, index) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = (index === n - 1) ? 'block' : 'none';
+  });
+  const msg = document.getElementById('obMsg');
+  if (msg) msg.textContent = '';
+}
+
+async function activateWithCode(code) {
+  const res = await fetch('/activate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  const currentAccount = localStorage.getItem(K.account) || '';
+  if (data.existing && currentAccount && data.accountId && data.accountId !== currentAccount) {
+    const who = data.label || data.accountId;
+    if (!confirm('这个邀请码已经激活过（' + who + '）。要切换到那个账号吗？')) {
+      const err = new Error('cancelled'); err.cancelled = true; throw err;
+    }
+  }
+  localStorage.setItem('voice-ws:access', data.accessKey || '');
+  if (data.accountId) localStorage.setItem(K.account, data.accountId);
+  localStorage.removeItem(K.ds);
+  localStorage.removeItem(K.mm);
+  localStorage.removeItem(K.tavily);
+  localStorage.setItem(K.voice, data.voice || 'Chinese (Mandarin)_Lyrical_Voice');
+  localStorage.setItem(K.ttsModel, data.model || 'speech-2.8-turbo');
+  localStorage.setItem(K.engine, data.engine || 'minimax');
+  localStorage.setItem('voice-ws:code', code);
+  if (data.persona) localStorage.setItem(K.persona, data.persona);
+  return data;
+}
+
+function finishOnboard() {
+  try { localStorage.setItem('voice-ws:onboarded', '1'); } catch (e) {}
+  switchView('home');
+  banner('欢迎来到 chatkrox。点下面的按钮就可以开始说话。');
+}
+
+async function savePersonaToServer(value) {
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (!account || access.length < 32) return false;
+  try {
+    const res = await fetch('/account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+      body: JSON.stringify({ account, persona: value })
+    });
+    return res.ok;
+  } catch (e) { return false; }
+}
+
+async function loadPersonaFromServer() {
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (!account || access.length < 32) return;
+  try {
+    const res = await fetch('/account?account=' + encodeURIComponent(account), {
+      headers: { Authorization: 'Bearer ' + access }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && typeof data.persona === 'string') {
+      localStorage.setItem(K.persona, data.persona);
+      const ta = $('persona');
+      if (ta && document.activeElement !== ta) ta.value = data.persona;
+    }
+  } catch (e) {}
+}
+
+const _obActivate = document.getElementById('obActivate');
+if (_obActivate) {
+  _obActivate.onclick = async () => {
+    const code = (($('obCode').value || '') + '').trim();
+    if (!code) { $('obMsg').textContent = '先填邀请码'; return; }
+    _obActivate.disabled = true;
+    _obActivate.textContent = '激活中…';
+    try {
+      await activateWithCode(code);
+      showOnboardStep(2);
+      loadDeviceStatus('obDeviceList');
+      const p = $('obPersona');
+      if (p) p.value = localStorage.getItem(K.persona) || '';
+    } catch (err) {
+      if (err.cancelled) { $('obMsg').textContent = '已取消切换'; return; }
+      const map = { invalid_code: '邀请码不对', activation_disabled: '服务端没开激活', preset_missing: '服务端预设缺失' };
+      $('obMsg').textContent = '激活失败：' + (map[err.message] || err.message || '未知错误');
+    } finally {
+      _obActivate.disabled = false;
+      _obActivate.textContent = '激活账号';
+    }
+  };
+}
+
+const _obBind = document.getElementById('obBind');
+if (_obBind) {
+  _obBind.onclick = async () => {
+    const device_code = (($('obDeviceCode').value || '') + '').trim();
+    const activation_code = (localStorage.getItem('voice-ws:code') || '').trim();
+    if (!/^\d{6}$/.test(device_code)) { $('obMsg').textContent = '设备码是六位数字'; return; }
+    if (!activation_code) { $('obMsg').textContent = '缺邀请码，请回到设置重新激活'; return; }
+    _obBind.disabled = true;
+    try {
+      const res = await fetch('/chatkrox/bind', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ activation_code, device_code })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      $('obMsg').textContent = '绑定成功';
+      showOnboardStep(3);
+      loadDeviceStatus('obDeviceList');
+      const p = $('obPersona');
+      if (p) p.value = localStorage.getItem(K.persona) || '';
+    } catch (err) {
+      $('obMsg').textContent = '绑定失败：' + (err.message || '未知错误');
+    } finally { _obBind.disabled = false; }
+  };
+}
+const _obSkip = document.getElementById('obSkipBind');
+if (_obSkip) _obSkip.onclick = () => { showOnboardStep(3); const p = $('obPersona'); if (p) p.value = localStorage.getItem(K.persona) || ''; };
+
+const _obPersonaSave = document.getElementById('obPersonaSave');
+if (_obPersonaSave) {
+  _obPersonaSave.onclick = async () => {
+    const value = (($('obPersona').value || '') + '').slice(0, 4000);
+    localStorage.setItem(K.persona, value);
+    const ta = $('persona'); if (ta) ta.value = value;
+    await savePersonaToServer(value);
+    finishOnboard();
+  };
+}
+const _obSkipPersona = document.getElementById('obSkipPersona');
+if (_obSkipPersona) _obSkipPersona.onclick = () => finishOnboard();
+
+// settings: bind another device
+const _bindBtn = document.getElementById('bindBtn');
+if (_bindBtn) {
+  _bindBtn.onclick = async () => {
+    const device_code = (($('bindCode').value || '') + '').trim();
+    let activation_code = (localStorage.getItem('voice-ws:code') || '').trim();
+    if (!/^\d{6}$/.test(device_code)) { banner('设备码是六位数字', true); return; }
+    if (!activation_code) {
+      activation_code = (prompt('输入这个账号的邀请码') || '').trim();
+      if (!activation_code) return;
+      localStorage.setItem('voice-ws:code', activation_code);
+    }
+    try {
+      const res = await fetch('/chatkrox/bind', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ activation_code, device_code })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      $('bindMsg').textContent = '绑定成功，ESP32 会自动连上。';
+      loadDeviceStatus('deviceList');
+    } catch (err) {
+      $('bindMsg').textContent = '绑定失败：' + (err.message || '未知错误');
+    }
+  };
+}
+
+
+// ---------------------------------------------------------------- shared transcript
+let _serverTranscriptSig = '';
+async function syncTranscriptFromServer(force) {
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (!account || access.length < 32) return;
+  const callBtn = $('call');
+  if (callBtn && callBtn.classList.contains('hangup')) return;   // never overwrite a live call
+  try {
+    const res = await fetch('/history?account=' + encodeURIComponent(account) + '&limit=80', {
+      headers: { Authorization: 'Bearer ' + access }
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const msgs = Array.isArray(data.messages) ? data.messages : [];
+    const sig = JSON.stringify(msgs.map((m) => [m.role, m.text]));
+    if (!force && sig === _serverTranscriptSig) return;
+    _serverTranscriptSig = sig;
+    transcript = msgs.filter((m) => m.role === 'user' || m.role === 'assistant')
+                     .map((m) => ({ role: m.role, text: m.text || '' }));
+    const box = $('captions');
+    box.innerHTML = '';
+    if (!transcript.length) {
+      box.innerHTML = '<div id="empty">点下面按钮开始，然后直接说话。</div>';
+    } else {
+      transcript.forEach((m) => paintLine(m.role, m.text, false));
+    }
+    persistTranscript();
+    box.scrollTop = box.scrollHeight;
+  } catch (e) { /* keep whatever is on screen */ }
+}
+setInterval(() => { if (!document.hidden) syncTranscriptFromServer(false); }, 4000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) syncTranscriptFromServer(false);
+});
+
+
+// ---------------------------------------------------------------- account/device state checks
+async function loadDeviceStatus(listId) {
+  const box = document.getElementById(listId);
+  if (!box) return;
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (!account || access.length < 32) { box.innerHTML = ''; return; }
+  try {
+    const res = await fetch('/account?account=' + encodeURIComponent(account), {
+      headers: { Authorization: 'Bearer ' + access }
+    });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    const list = Array.isArray(data.devices) ? data.devices : [];
+    if (!list.length) {
+      box.innerHTML = '<div class="device-empty">还没有绑定设备</div>';
+      return;
+    }
+    box.innerHTML = list.map((d) =>
+      '<div class="device-row"><span class="device-id">' + escapeHtml(d.device_id || '') + '</span>'
+      + '<button type="button" class="ghost" data-unbind="' + escapeHtml(d.device_id || '') + '">解绑</button></div>'
+    ).join('');
+    box.querySelectorAll('[data-unbind]').forEach((btn) => {
+      btn.onclick = async () => {
+        const id = btn.dataset.unbind;
+        if (!confirm('解绑这台设备？解绑后它会显示新的六位码，可以重新绑定到别的账号。')) return;
+        try {
+          const r = await fetch('/account', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+            body: JSON.stringify({ account, unbind_device: id })
+          });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+          loadDeviceStatus(listId);
+        } catch (e) {
+          box.querySelectorAll('.device-row').forEach((row) => { row.style.opacity = '0.5'; });
+          alert('解绑失败：' + (e.message || '未知错误'));
+        }
+      };
+    });
+  } catch (e) { /* keep previous */ }
+}
+
+async function verifyStoredAccount() {
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (!account || access.length < 32) return;
+  try {
+    const res = await fetch('/account?account=' + encodeURIComponent(account), {
+      headers: { Authorization: 'Bearer ' + access }
+    });
+    if (res.status === 401 || res.status === 403 || res.status === 400) {
+      localStorage.removeItem(K.account);
+      localStorage.removeItem('voice-ws:access');
+      switchView('onboard', false);
+      showOnboardStep(1);
+      $('obMsg').textContent = '登录已失效，请重新输入激活码';
+    }
+  } catch (e) { /* offline: keep whatever we had */ }
+}
+
+restoreTranscript();
+syncTranscriptFromServer(true);
+loadSettings();
+if (localStorage.getItem(K.account)) { loadPersonaFromServer(); verifyStoredAccount(); }
+// a missing key is surfaced by the banner at first launch, not by hijacking the tab
+</script>
+</body>
+</html>

@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import os
+import secrets
 import sqlite3
 import time
 
@@ -117,6 +118,19 @@ def _db():
         ts INTEGER NOT NULL)''')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_account_ts ON messages(account, ts)')
     return conn
+
+
+def recent_messages(aid, limit=60):
+    """Recent chat transcript for an account, oldest first. Shared by web and ESP32."""
+    limit = max(1, min(200, int(limit)))
+    conn = _db()
+    try:
+        rows = conn.execute(
+            'SELECT role, content, ts FROM messages WHERE account=? ORDER BY id DESC LIMIT ?',
+            (aid, limit)).fetchall()
+    finally:
+        conn.close()
+    return [{'role': role, 'text': content, 'ts': ts} for role, content, ts in reversed(rows)]
 
 
 def append_message(aid, role, content):
@@ -354,3 +368,56 @@ def set_account_voice(account_id, voice_id):
     accounts[account_id] = entry
     _save_json(ACCOUNTS, accounts)
     return True
+
+def account_session(account_id):
+    """Current conversation session shared by web and ESP32 for this account."""
+    data = _load_json(ACCOUNTS, {})
+    entry = data.get(account_id)
+    if entry is None:
+        return ''
+    session = str(entry.get('session') or '').strip()
+    if not session:
+        session = 's_' + secrets.token_hex(8)
+        entry['session'] = session
+        data[account_id] = entry
+        _save_json(ACCOUNTS, data)
+    return session
+
+
+def new_account_session(account_id):
+    """Start a fresh conversation; both ends pick it up on their next turn."""
+    data = _load_json(ACCOUNTS, {})
+    entry = data.get(account_id)
+    if entry is None:
+        return ''
+    session = 's_' + secrets.token_hex(8)
+    entry['session'] = session
+    data[account_id] = entry
+    _save_json(ACCOUNTS, data)
+    return session
+
+
+def account_persona(account_id):
+    """Per-account persona text shared by the web page and the ESP32."""
+    info = _load_json(ACCOUNTS, {}).get(account_id, {})
+    return str(info.get('persona', '') or '')
+
+
+def set_account_persona(account_id, persona):
+    accounts = _load_json(ACCOUNTS, {})
+    entry = accounts.get(account_id)
+    if entry is None:
+        return False
+    entry['persona'] = str(persona or '')[:4000]
+    accounts[account_id] = entry
+    _save_json(ACCOUNTS, accounts)
+    return True
+
+def account_exists(code: str) -> bool:
+    """True when this activation code already has an account record."""
+    return account_id_for(code) in _load_json(ACCOUNTS, {})
+
+
+def account_label(account_id: str) -> str:
+    info = _load_json(ACCOUNTS, {}).get(account_id, {})
+    return str(info.get('label', '') or '')

@@ -345,6 +345,10 @@ async def run():
     app.router.add_route('GET', '/stats', stats_handler)
     app.router.add_route('OPTIONS', '/stats', stats_handler)
     app.router.add_route('OPTIONS', '/account', account_handler)
+    from voice_ws import history_handler
+    app.router.add_route('GET', '/history', history_handler)
+    app.router.add_route('OPTIONS', '/history', history_handler)
+    app.router.add_route('POST', '/account', account_handler)
     app.router.add_route('POST', '/memory', memory_handler)
     app.router.add_route('OPTIONS', '/memory', memory_handler)
     app.router.add_route('OPTIONS', '/activate', activate_handler)

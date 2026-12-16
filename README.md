@@ -1,40 +1,141 @@
 # Chatkrox Assistant
 
-**一台有屏幕、短按 BOOT 就能开聊的 AI 语音终端。** Chatkrox 运行在 Waveshare ESP32-S3-Touch-AMOLED-2.16 上：板端负责收音、播放和通话界面，服务端负责识别、理解和生成语音回复。设备通话用双向 Opus，原有网页通话继续用 PCM。
+Chatkrox 是一个实时语音助手：网页、安卓 App 和 ESP32 桌面设备用**同一个账号**聊天，共享会话上下文、记忆、人设和用量。
 
-[下载固件 v1.0.0](https://github.com/kroxchan/chatkrox-assistant/releases/tag/device-v1.0.0) · [固件部署](docs/deployment.md) · [后端自建](backend/README.md) · [开发历程](docs/development-history.md)
+<p>
+  <a href="https://chatkrox.top:34173/">网页版</a> ·
+  <a href="https://github.com/kroxchan/chatkrox-assistant/releases/tag/apk-v1.2">安卓 APK v1.2</a> ·
+  <a href="https://github.com/kroxchan/chatkrox-assistant/releases/tag/device-v1.0.0">ESP32 固件 v1.0.0</a> ·
+  <a href="backend/README.md">后端文档</a> ·
+  <a href="docs/deployment.md">部署与刷写</a>
+</p>
+
+## 架构
+
+```text
+网页 / 手机 App                       ESP32-S3 开发板
+  PCM 16k 上行、24k 下行                Opus 16k 上行、24k 下行（60 ms）
+            │                                   │
+            └──────────────┬────────────────────┘
+                           ▼
+              local_miaoda_bridge.py（aiohttp）
+                VAD → SenseVoice ASR → DeepSeek
+                     ├─ web_search（Tavily）
+                     ├─ search_history（SQLite）
+                     └─ MiniMax TTS（流式）
+                           │
+                账号 / 设备 / 记忆 / 会话 / 配额
+                 state/*.json · history.db · memory/
+```
+
+## 仓库组成
+
+| 目录 | 内容 |
+| --- | --- |
+| [`backend/`](backend/) | Python aiohttp 服务：网页 `/voice`、设备 `/chatkrox/v1/voice/`、注册绑定、账号、记忆、搜索、TTS |
+| [`frontend/standalone/`](frontend/standalone/) | PWA 网页（同时被安卓 WebView 壳加载）：入口流程、聊天、人设、设置 |
+| [`firmware/chatkrox-factory/`](firmware/chatkrox-factory/) | ESP32-S3 固件：桌面、设置、通话、板级驱动、动画资源、保配置刷写工具 |
+| [`docs/`](docs/) | [固件部署](docs/deployment.md)、[开发记录](docs/development-history.md) |
+| [`licenses/`](licenses/) | 第三方组件许可，汇总见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 
 ## 能做什么
 
-- **桌面与设置**：桌面只有 Chatkrox 和设置两个入口；在设置里连 Wi-Fi、调节音量和亮度。保存的 Wi-Fi 可在重启后自动连接。
-- **配对与通话**：在网页用激活码关联开发板屏幕上的六位设备码。绑定后，通话页短按 BOOT 开始，再短按挂断。
-- **多轮语音**：自动模式会在说完并停顿后提交语音，播放回复结束后继续聆听。屏幕显示通话状态、字幕和 Krox 篮球动画。
-- **账号与兼容**：服务端按账号管理通话配额、记忆和音色。设备使用独立身份和令牌，原网页 `/voice` 和 `/activate` 接口保持兼容。
+- **同一账号，多端互通**：一个激活码对应一个账号。网页、App、ESP32 看到同一份会话历史，共享人设、长期记忆、摘要和配额。
+- **共享会话**：设备端和网页端使用同一个 `session`；网页右上角「新会话」会同时刷新两端上下文。
+- **设备绑定**：开发板屏幕显示六位码，在网页绑定页输入激活码和六位码即可绑定；支持查看已绑定设备、解绑换绑。
+- **实时语音**：SenseVoice-Small 识别，DeepSeek 生成，MiniMax 流式语音合成；支持打断、语气词和声音情绪。
+- **记忆**：账号级事实与摘要、每轮对话记录、按关键词检索历史记录（`search_history`）。
+- **联网搜索**：Tavily，带当前时间、`time_range`、日期和来源信息；结果按相关度过滤。
+- **模型可选**：默认 `deepseek-chat`；在「设置 → 自定义设置 → DeepSeek 模型」可填 `deepseek-v4-pro`（自动关闭思考以适配语音链路）。
 
-## 使用开发板
+## 快速开始
 
-| 准备项 | 要求 |
-| --- | --- |
-| 开发板 | **Waveshare ESP32-S3-Touch-AMOLED-2.16**，480×480 AMOLED 触摸屏、16 MiB Flash、PSRAM。原厂 1.75 英寸工程是参考来源，发布镜像仅面向 2.16 英寸板。 |
-| 刷写 | 可传数据的 USB 线和可访问开发板串口的电脑。已在使用的设备需先验证自己的 16 MiB 全量备份。 |
-| 联网与绑定 | 可用的 Wi-Fi、能打开绑定页的手机或电脑，以及服务端签发的有效激活码。 |
+### 网页 / 安卓 App
 
-1. 前往 [固件 Release](https://github.com/kroxchan/chatkrox-assistant/releases/tag/device-v1.0.0)，下载 `chatkrox-device-v1.0.0-esp32s3-amoled216.zip` 和 `SHA256SUMS`。把它们放在同一目录，macOS 可用 `shasum -a 256 -c SHA256SUMS` 校验。
-2. 按[刷写说明](docs/deployment.md#在现有设备更新)更新已有设备。压缩包内的 bootloader、分区表、语音模型、应用和 SPIFFS 五个镜像配套使用。脚本会检查兼容分区和原配置保护区；刷写会替换 SPIFFS，如有自定义资源需单独备份。空白板的首次初始化尚未纳入该更新流程。
-3. 开机进入「设置」连接 Wi-Fi，再打开 Chatkrox。如果屏幕显示六位设备码，在手机或电脑打开[绑定页](https://chatkrox.top:34173/chatkrox/bind)，同时填入**激活码**和**屏幕上的六位设备码**。已绑定的设备直接进入待拨打状态。
-4. 看到「按 BOOT 开始」后短按 BOOT。说完一句停顿片刻，等回复播完可以继续下一轮。短按 BOOT 挂断。
+1. 打开 <https://chatkrox.top:34173/>。
+2. 新用户输入邀请码进入；随后可绑定 ESP32、填写人设，再开始聊天。
+3. 安卓可安装 [APK v1.2](https://github.com/kroxchan/chatkrox-assistant/releases/tag/apk-v1.2)，它只是一个 WebView 壳，网页更新会自动生效。
 
-## 系统如何配合
+### ESP32 开发板
 
-| 环节 | 开发板 | 服务端 |
+准备：**Waveshare ESP32-S3-Touch-AMOLED-2.16**（480×480 AMOLED、16 MiB Flash、PSRAM）、能传数据的 USB 线、Wi-Fi、有效激活码。
+
+1. 从 [固件 Release device-v1.0.0](https://github.com/kroxchan/chatkrox-assistant/releases/tag/device-v1.0.0) 下载 `chatkrox-device-v1.0.0-esp32s3-amoled216.zip` 和 `SHA256SUMS`。
+2. 按 [刷写与更新说明](docs/deployment.md) 刷入；已有设备注意保留自己的 16 MiB 全量备份。
+3. 开机 → 设置 Wi-Fi → 打开 Chatkrox。屏幕显示六位设备码时，到 [绑定页](https://chatkrox.top:34173/chatkrox/bind) 输入**激活码 + 六位设备码**。
+4. 绑定完成后看到「按 BOOT 开始」，短按 BOOT 开始通话，再短按挂断。
+
+设备 WebSocket 路径 `/chatkrox/v1/voice/`；协议、鉴权和诊断日志见 [backend/README.md](backend/README.md)。
+
+### 自建后端
+
+```bash
+cd backend
+pip install -e .
+python src/local_miaoda_bridge.py
+```
+
+要求 Python 3.10–3.14。ASR 使用 SenseVoice-Small int8 ONNX（`model.int8.onnx` + `tokens.txt`，由 `SENSEVOICE_ONNX_DIR` 指定）；核心依赖为 `sherpa-onnx`、`openai`、`edge-tts`、`aiohttp`、`av`、`numpy`。
+
+最小环境变量：
+
+```bash
+export VOICE_PUBLIC_MODE=1
+export VOICE_TRANSPORT=ws
+export VOICE_ACCESS_KEY=...                 # 访问口令，自己生成
+export VOICE_API_HOST=chatkrox.top:34173
+export VOICE_ALLOWED_ORIGINS=https://chatkrox.top:34173
+export VOICE_PRESET_FILE=../deploy/preset.json
+export VOICE_STATE_DIR=../deploy/state
+export SENSEVOICE_ONNX_DIR=/path/to/sensevoice-onnx
+export DEEPSEEK_MODEL=deepseek-chat
+```
+
+完整变量、接口表和状态文件说明见 [backend/README.md](backend/README.md)。
+
+## 主要接口
+
+| 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| 设备绑定 | 通过 HTTPS 登记，显示六位设备码；绑定后取得 WSS 地址和设备令牌 | 提供绑定页，把设备关联到账号，按设备签发语音令牌 |
-| 发起通话 | 采集麦克风声音，经过板上音频前处理（AFE），编码为 **16 kHz、单声道、60 ms Opus** 上行 | 解码 Opus，检测语音结束，走语音识别、对话生成和语音合成流程 |
-| 播放回复 | 接收字幕和播放状态，解码 **24 kHz、单声道、60 ms Opus**，播放结束后回到聆听 | 发送识别与回复事件，按帧节奏下发音频；网页客户端通过独立的 `/voice` 使用 PCM |
+| GET | `/health` | 健康检查 |
+| POST | `/activate` | 激活码换取账号、访问口令、音色、模型和人设 |
+| GET / POST | `/account` | 账号信息、记忆统计、绑定设备；POST 保存人设、`new_session`、`unbind_device` |
+| GET | `/memory` | 事实、摘要和历史片段 |
+| GET | `/history` | 当前共享会话的聊天记录 |
+| GET | `/stats` | 延迟分位与错误统计 |
+| WS | `/voice` | 网页/手机 PCM 语音连接 |
+| POST | `/chatkrox/bind` | 提交激活码 + 六位设备码 |
+| POST | `/chatkrox/v1/device/bootstrap/` | 设备首次登记，返回 WSS 地址与激活码 |
+| WS | `/chatkrox/v1/voice/` | ESP32 Opus 语音连接 |
 
-设备 WebSocket 走 `/chatkrox/v1/voice/`。板端采集与同步前处理运行在 CPU1，编码和播放留在 CPU0。服务器对设备采用独立的语音检测策略，避免开发板较低的收音电平被网页门限当成背景噪声。完整接口、鉴权和诊断字段见[后端说明](backend/README.md#接口)。
+除 `/activate` 和 `/chatkrox/*` 设备路由外，接口需要 `Authorization: Bearer <access key>`；网页 `/voice` WebSocket 在首条消息里用访问口令认证，设备连接使用设备独立令牌。
 
-这套系统建立在成熟开源组件之上。桌面框架、板级驱动、Opus 编解码、语音前处理和中文字库复用上游能力；Chatkrox 的开发重点是将它们接入自己的账号与语音服务，并在目标板上解决配置、资源生命周期、内存和调度问题。
+## 状态文件
+
+运行状态默认在 `VOICE_STATE_DIR`：
+
+| 文件 | 内容 |
+| --- | --- |
+| `accounts.json` | 账号、音色、人设、配额、当前 `session` |
+| `devices.json` | 设备身份、六位绑定码、设备令牌、所属账号 |
+| `chat_history.json` | 每个 `session` 的最近 40 条上下文 |
+| `history.db` | 账号级完整对话记录（SQLite，供关键词搜索） |
+| `memory/<account>.json` | 长期事实与摘要 |
+| `metrics.jsonl` | 指标与延迟 |
+
+不要把 `state/`、`preset.json`、`access_key.txt` 和任何 API Key 提交到仓库。
+
+## 当前状态
+
+- 已实机验证：ESP32 保配置刷写、Wi-Fi 重连、六位码绑定、TLS 连接、双向 Opus 及真人多轮通话（固件 `device-v1.0.0`）。
+- 网页端：入口激活 → 绑定设备 → 人设 → 聊天；设置页包含自定义设置、切换激活码、设备绑定、恢复出厂设置。
+- 仍建议单独验收：长时间通话、不同底噪环境、断网恢复、任意时刻插话打断。
+
+## 许可与来源
+
+固件基于 Waveshare 原厂示例和 2.16 英寸 BSP，使用 Espressif Brookesia、ESP-IDF、LVGL 等组件，并参考了小智 `xiaozhi-esp32` 的语音链路与 OGG 解封装实现。具体引用范围、版本和许可文本见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [`licenses/`](licenses/)。
+
+Chatkrox 的开发重点是将已有组件接入自己的账号与语音服务，并在目标板上解决配置、资源生命周期、内存和调度问题。
 
 | 工程工作 | 解决的问题 |
 | --- | --- |
@@ -44,49 +145,7 @@
 | TLS 与双核音频调优 | 处理 TLS 验签内存分配失败，调整采集与 AFE 的任务核心，保留证书校验和看门狗 |
 | 端云音频适配 | 设备使用双向 Opus 和独立语音检测，网页继续使用 PCM；结合两端日志定位切段与回复问题 |
 
-## 从源码构建或自建服务
-
-**固件。** 安装 [ESP-IDF v5.5.5](https://github.com/espressif/esp-idf/tree/v5.5.5) 的 ESP32-S3 工具链，在已加载 ESP-IDF 环境的终端运行：
-
-```bash
-git clone https://github.com/kroxchan/chatkrox-assistant.git
-cd chatkrox-assistant/firmware/chatkrox-factory
-bash build.sh
-```
-
-输出默认在 `build/`，构建不会刷写设备。用发布标签 `device-v1.0.0` 可以检出和现有发布包对应的固件源码。配置迁移规则见 [MIGRATION.md](firmware/chatkrox-factory/MIGRATION.md)。
-
-**后端。** [`backend/`](backend/) 已包含 Python aiohttp 服务源码。按[安装与部署说明](backend/README.md#安装)准备 Python、语音识别模型和服务商凭证，然后配置反向代理，将 `/chatkrox/*` 和所需通话接口转发给后端。生产账号状态、激活码、模型文件、密钥和证书需要由部署者单独提供。
-
-发布固件默认连接 Chatkrox 的生产服务。改用自建服务时，在固件的 [`sdkconfig.defaults`](firmware/chatkrox-factory/sdkconfig.defaults) 中更新 `CONFIG_XIAOZHI_OTA_URL`，同时修改[屏幕上的绑定页文案](firmware/chatkrox-factory/components/XiaozhiApp/XiaozhiLocalization.cpp)。使用新的构建目录（例如 `CHATKROX_BUILD_DIR="$(mktemp -d)" bash build.sh`），以便重新读取默认配置。部署地址应使用设备能够验证证书的 HTTPS/WSS。
-
-## 仓库导览
-
-| 位置 | 内容 |
-| --- | --- |
-| [`firmware/chatkrox-factory/`](firmware/chatkrox-factory/) | ESP32-S3 固件，包含桌面、设置、通话应用、板级驱动、动画资源、保配置刷写工具和主机测试 |
-| [`backend/`](backend/) | 设备登记与绑定、网页及设备音频接口、设备专用语音检测、识别与合成流程、账号和配额 |
-| [固件与部署](docs/deployment.md) | 镜像版本、编译、刷写与校验 |
-| [开发历程](docs/development-history.md) | 从桌面重建、双向 Opus，到 TLS 内存、双核调度和低电平语音检测的修订 |
-| [参考来源与自主实现](THIRD_PARTY_NOTICES.md) / [`licenses/`](licenses/) | 上游项目、引用方式和许可 |
-
-## 实机验证与常见问题
-
-**已验证**：目标板上的保配置升级、保存的 Wi-Fi 重连、六位码绑定、TLS 连接、双向 Opus 及真人多轮通话。已验证镜像对应 `device-v1.0.0`；长时间通话、不同底噪环境、通话中断网恢复及任意讲话打断仍需单独验收。
-
-| 现象 | 先检查什么 |
-| --- | --- |
-| 进入 Chatkrox 后仍提示绑定 | 确认板子已联网；网页里填的是服务端激活码和板上当前六位码。若板上已显示新码，用最新的码提交。 |
-| 卡在「正在连接」 | 确认固件版本、Wi-Fi、设备登记是否返回 WSS 地址，以及 TLS 握手是否通过。自建部署还需检查反向代理没有把设备路由转到静态首页。 |
-| 已开始聆听，但说话没有回复 | 等一句话后的停顿。若可稳定复现，结合设备串口和[后端聚合日志](backend/README.md#诊断日志)，依次核对收包、Opus 解码、切段、识别和播报。 |
-
-反馈问题时，提供硬件型号、固件版本、复现步骤和脱敏后的日志；不要附上激活码、设备密钥或整板备份。
-
-## 参考来源与许可
-
-固件以 Waveshare 原厂示例和 2.16 英寸 BSP 为基础，使用 Espressif Brookesia、ESP-IDF、LVGL 等组件，并参考小智 `xiaozhi-esp32` 的语音链路、引入其 OGG 解封装实现。Chatkrox 实现和适配了产品桌面与通话交互、设备绑定、服务端接入、动画、保配置升级及实机调优。准确的引用范围、上游版本和原许可见[第三方说明](THIRD_PARTY_NOTICES.md)；各组件保留自身条款。
-
-对首发固件源码的逐行比对显示：排除生成的字体、图片数组和测试后，约 **96%** 的非空源码行可与所核对的原厂及板级参考副本匹配；再排除基本原样保留的 Brookesia 核心，匹配比例约 **92%**。这说明固件大量复用已有实现。该统计不包含独立下载的 SDK、模型及后端，也不是原创率或开发工作量评估；改动少量代码仍可能需要完整的端云排障和真机验证。统计口径及工程取舍见[开发历程](docs/development-history.md#源码复用与工程贡献)。
+对首发固件源码的逐行比对显示：排除生成的字体、图片数组和测试后，约 **96%** 的非空源码行可与所核对的原厂及板级参考副本匹配；再排除基本原样保留的 Brookesia 核心，匹配比例约 **92%**。该统计只针对首发固件，不包含网页、安卓 App、后端、独立下载的 SDK 和模型，也不是原创率或开发工作量评估。完整的阶段问题、工程取舍、统计口径和验证边界见[开发历程](docs/development-history.md)。
 
 ## 致谢
 
