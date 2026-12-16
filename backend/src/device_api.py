@@ -38,6 +38,7 @@ def _register_connection(account_id, device_id, ws, session):
     entries = _connections.setdefault(account_id, [])
     entries[:] = [e for e in entries if not e['ws'].closed and e['ws'] is not ws]
     entries.append({'device_id': device_id, 'ws': ws, 'session': session, 'last_seen': time.time()})
+    print(f'/device hello account={account_id} device={device_id} conns={len(entries)}', flush=True)
 
 
 def _unregister_connection(account_id, ws):
@@ -305,6 +306,7 @@ async def device_voice_handler(request):
     preset = _device_preset()
     ws = web.WebSocketResponse(heartbeat=25, max_msg_size=64 * 1024)
     await ws.prepare(request)
+    print(f'/device ws connect account={account_id} device={device_id}', flush=True)
     session = DeviceSession(ws, request.app['voice_config'])
     session.account = account_id
     deepseek_key, minimax_key = voice_ws.resolve_account_keys(account_id)
@@ -460,6 +462,7 @@ async def device_voice_handler(request):
                 break
     finally:
         _unregister_connection(account_id, ws)
+        print(f'/device ws close account={account_id} device={device_id}', flush=True)
         report(force=True)
         session.abort_turn()
         if session.worker and not session.worker.done():
