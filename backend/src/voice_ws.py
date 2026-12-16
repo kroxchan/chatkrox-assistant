@@ -742,7 +742,7 @@ async def stats_handler(request):
 
 
 async def history_handler(request):
-    """Shared chat transcript for one account (web + ESP32 both write here)."""
+    """Current shared session transcript (web + ESP32 see the same lines)."""
     account = request.query.get('account', '').strip()
     if not account.startswith('acct_'):
         return web.json_response({'error': 'account_required'}, status=400)
@@ -750,11 +750,10 @@ async def history_handler(request):
         limit = int(request.query.get('limit', '80'))
     except ValueError:
         limit = 80
-    try:
-        messages = accounts.recent_messages(account, limit)
-    except Exception as exc:  # noqa: BLE001
-        return web.json_response({'error': 'history_failed', 'detail': type(exc).__name__}, status=500)
-    return json_utf8({'account': account, 'messages': messages})
+    session = accounts.account_session(account)
+    messages = load_history(session)[-max(1, min(200, limit)):]
+    out = [{'role': m.get('role', 'user'), 'text': m.get('content', '')} for m in messages]
+    return json_utf8({'account': account, 'session': session, 'messages': out})
 
 
 async def account_handler(request):
@@ -767,11 +766,16 @@ async def account_handler(request):
         account = str(payload.get('account', '')).strip()
         if not account.startswith('acct_'):
             return web.json_response({'error': 'account_required'}, status=400)
-        if 'persona' not in payload:
+        out = {'ok': True}
+        if payload.get('new_session'):
+            out['session'] = accounts.new_account_session(account)
+        if 'persona' in payload:
+            persona = str(payload.get('persona') or '')[:4000]
+            accounts.set_account_persona(account, persona)
+            out['persona'] = persona
+        if 'persona' not in payload and not payload.get('new_session'):
             return web.json_response({'error': 'persona_required'}, status=400)
-        persona = str(payload.get('persona') or '')[:4000]
-        accounts.set_account_persona(account, persona)
-        return json_utf8({'ok': True, 'persona': persona})
+        return json_utf8(out)
     account = request.query.get('account', '').strip()
     if not account.startswith('acct_'):
         return web.json_response({'error': 'account_required'}, status=400)
@@ -781,6 +785,7 @@ async def account_handler(request):
         info['dailyLimit'] = accounts.account_limit(account)
         info['expired'] = accounts.account_expired(account)
         info['persona'] = accounts.account_persona(account)
+        info['session'] = accounts.account_session(account)
         return json_utf8(info)
     except Exception as exc:  # noqa: BLE001
         return web.json_response({'error': 'lookup_failed', 'detail': type(exc).__name__}, status=500)
@@ -1277,6 +1282,10 @@ class Session:
         print(f'/voice turn {"done" if finished else "interrupted"} chars={len(spoken)}', flush=True)
 
         emit_metrics(self.account, chars=len(spoken), **getattr(self, 'metrics', {}))
+        try:
+            save_history(self.session_id, self.history)
+        except Exception:  # noqa: BLE001
+            pass
         if self.account:
             try:
                 accounts.append_message(self.account, 'user', strip_emotion(user_text))
@@ -1483,8 +1492,22 @@ class Session:
             print(f'/voice edge tts failed: {type(exc).__name__} {exc}', flush=True)
             return await asyncio.wait_for(tts_sapi(sentence), 25)
 
+    def sync_account_session(self):
+        """Adopt a session rotation made from another client (phone / web)."""
+        if not self.account:
+            return
+        try:
+            current = accounts.account_session(self.account)
+        except Exception:  # noqa: BLE001
+            return
+        if current and current != self.session_id:
+            self.session_id = current
+            self.history = load_history(current)
+            print(f'/voice session switched to {current}', flush=True)
+
     async def handle_segment(self, pcm: bytes):
         self.aborted = False
+        self.sync_account_session()
         self.metrics = {'t0': time.perf_counter(), 'audio_s': round(len(pcm) / 2 / SR_IN, 2)}
         await self.send_event(type='state', state='thinking')
         try:
@@ -1571,8 +1594,10 @@ async def voice_handler(request):
                         session.persona = str(payload.get('persona', ''))[:4000]
                         session.deepseek_model = str(payload.get('deepseekModel', ''))[:80]
                         session.tts_engine = 'minimax' if payload.get('ttsEngine') == 'minimax' else 'fast'
-                        session.session_id = str(payload.get('sessionId', ''))[:64]
                         session.account = str(payload.get('accountId', ''))[:64]
+                        session.session_id = (accounts.account_session(session.account)
+                                              if session.account
+                                              else str(payload.get('sessionId', ''))[:64])
                         session.history = load_history(session.session_id)
                         session.memory_facts = load_memory_facts(session.account)
                         session.reset_buffer()
