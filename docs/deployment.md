@@ -1,6 +1,6 @@
 # 固件与部署
 
-| 项目 | 当前实机版本 |
+| 项目 | 首发发布版本 |
 | --- | --- |
 | 目标板 | Waveshare ESP32-S3-Touch-AMOLED-2.16（480×480，16 MiB Flash，PSRAM） |
 | 固件 | 首发标签 `device-v1.0.0`，ESP-IDF `v5.5.5`，固件内项目版本 `1` |
@@ -9,6 +9,15 @@
 | 生产后端 | 设备专用 VAD 已于 2026-12-16 上线；服务源码和自建说明见 [`backend/`](../backend/) |
 
 发布包包含 bootloader、分区表、语音模型、应用和配套 SPIFFS，一共五个镜像。它以实际刷过的镜像为准；重新构建的二进制可能因构建时间或环境不同而出现不同摘要。
+
+## 最新源码与首发包的区别
+
+`main` 的固件源码已合入正式 Logo、中文 Wi-Fi、通话音量增益、单页桌面，
+以及健康提醒所需的应用内常连、空闲 TTS 和 BOOT 中止。
+首发 `device-v1.0.0` Release 保持原样，不包含这些后续改动。
+使用新功能请从 `firmware/chatkrox-factory` 构建，并与对应后端联调。
+候选镜像和真机证据见[健康提醒固件验收](health-firmware-validation.md)，
+协议见[固件联调说明](health-firmware.md)。
 
 ## 构建源码
 

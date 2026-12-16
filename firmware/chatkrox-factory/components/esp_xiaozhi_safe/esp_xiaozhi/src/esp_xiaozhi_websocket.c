@@ -250,6 +250,7 @@ esp_err_t esp_xiaozhi_websocket_start(esp_xiaozhi_websocket_handle_t handle)
         .disable_auto_reconnect = false,
         .enable_close_reconnect = true,
         .reconnect_timeout_ms = 5000,
+        .ping_interval_sec = 25,
     };
 
     if (websocket->websocket_client) {

@@ -338,7 +338,8 @@ private:
             } else if (tts->state == ESP_XIAOZHI_CHAT_TTS_STATE_STOP) {
                 state = TtsState::Stop;
             }
-            self->_callbacks.onTts(state, tts->text ? tts->text : "");
+            self->_callbacks.onTts(state, tts->text ? tts->text : "",
+                                  tts->source ? tts->source : "");
             break;
         }
         case ESP_XIAOZHI_CHAT_EVENT_CHAT_ERROR: {

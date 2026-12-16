@@ -483,6 +483,7 @@ Stylesheet make_round_display_stylesheet()
     // chords.  A 360 x 300 table with 140 px cells resolves to a centered 2 x 2
     // grid, while retaining the native 112 x 112 launcher artwork.
     auto &launcher = stylesheet.display.app_launcher.data;
+    launcher.table.default_num = 1;
     launcher.table.size = StyleSize::RECT(360, 300);
     launcher.icon.main.size = StyleSize::SQUARE(140);
     launcher.icon.image.default_size = StyleSize::SQUARE(112);

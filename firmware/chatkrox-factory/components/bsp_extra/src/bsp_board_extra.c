@@ -32,7 +32,7 @@ static esp_codec_dev_handle_t record_dev_handle;
 
 static bool _is_audio_init = false;
 static bool _is_player_init = false;
-static int _volume_intensity = CODEC_DEFAULT_VOLUME;
+static _Atomic int _volume_intensity = CODEC_DEFAULT_VOLUME;
 static audio_player_cb_t _audio_callback = NULL;
 static void *_audio_callback_user_data = NULL;
 static char _audio_file_path[256];

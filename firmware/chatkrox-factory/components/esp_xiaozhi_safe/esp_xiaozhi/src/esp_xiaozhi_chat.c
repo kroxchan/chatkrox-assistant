@@ -551,6 +551,8 @@ static esp_err_t esp_xiaozhi_chat_tts_handler(esp_xiaozhi_chat_t *xiaozhi_chat, 
         return ESP_OK;
     }
     ESP_LOGD(TAG, "TTS state: %s", state->valuestring);
+    cJSON *source = cJSON_GetObjectItem(root, "source");
+    const char *source_str = cJSON_IsString(source) ? source->valuestring : NULL;
 
     if (xiaozhi_chat->event_callback == NULL) {
         return ESP_OK;
@@ -560,6 +562,7 @@ static esp_err_t esp_xiaozhi_chat_tts_handler(esp_xiaozhi_chat_t *xiaozhi_chat, 
         esp_xiaozhi_chat_tts_state_t tts_state = {
             .state = ESP_XIAOZHI_CHAT_TTS_STATE_START,
             .text = NULL,
+            .source = source_str,
         };
         xiaozhi_chat->event_callback(ESP_XIAOZHI_CHAT_EVENT_CHAT_TTS_STATE, &tts_state, xiaozhi_chat->event_callback_ctx);
         xiaozhi_chat->event_callback(ESP_XIAOZHI_CHAT_EVENT_CHAT_SPEECH_STARTED, NULL, xiaozhi_chat->event_callback_ctx);
@@ -567,6 +570,7 @@ static esp_err_t esp_xiaozhi_chat_tts_handler(esp_xiaozhi_chat_t *xiaozhi_chat, 
         esp_xiaozhi_chat_tts_state_t tts_state = {
             .state = ESP_XIAOZHI_CHAT_TTS_STATE_STOP,
             .text = NULL,
+            .source = source_str,
         };
         xiaozhi_chat->event_callback(ESP_XIAOZHI_CHAT_EVENT_CHAT_TTS_STATE, &tts_state, xiaozhi_chat->event_callback_ctx);
         xiaozhi_chat->event_callback(ESP_XIAOZHI_CHAT_EVENT_CHAT_SPEECH_STOPPED, NULL, xiaozhi_chat->event_callback_ctx);
@@ -578,6 +582,7 @@ static esp_err_t esp_xiaozhi_chat_tts_handler(esp_xiaozhi_chat_t *xiaozhi_chat, 
             esp_xiaozhi_chat_tts_state_t tts_state = {
                 .state = ESP_XIAOZHI_CHAT_TTS_STATE_SENTENCE_START,
                 .text = text_str,
+                .source = source_str,
             };
             xiaozhi_chat->event_callback(ESP_XIAOZHI_CHAT_EVENT_CHAT_TTS_STATE, &tts_state, xiaozhi_chat->event_callback_ctx);
             esp_xiaozhi_chat_text_data_t text_data = {

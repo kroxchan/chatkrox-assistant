@@ -1,0 +1,8 @@
+/* The font decoder reads 32-bit descriptors directly from this resource. */
+    .section .rodata.embedded,"a",@progbits
+    .balign 4
+    .global _binary_font_puhui_common_20_4_bin_start
+_binary_font_puhui_common_20_4_bin_start:
+    .incbin "@wlan_font_binary@"
+    .global _binary_font_puhui_common_20_4_bin_end
+_binary_font_puhui_common_20_4_bin_end:

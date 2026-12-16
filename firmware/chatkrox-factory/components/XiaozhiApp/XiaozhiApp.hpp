@@ -13,6 +13,7 @@
 #include "esp_ae_rate_cvt.h"
 #include "esp_event.h"
 #include "XiaozhiClient.hpp"
+#include "ChatkroxSessionPolicy.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
@@ -191,6 +192,8 @@ private:
     std::atomic<uint32_t> _input_pcm_peak{0};
     std::atomic<uint32_t> _input_pcm_mean_abs{0};
     std::atomic<bool> _accept_playback{false};
+    ChatkroxTtsStream _incoming_tts;
+    std::atomic<bool> _reminder_playing{false};
     std::atomic<bool> _tts_stop_pending{false};
     std::atomic<bool> _playback_busy{false};
     std::atomic<bool> _drain_event_posted{false};
@@ -211,6 +214,7 @@ private:
     std::atomic<bool> _restart_transport_after_playback{false};
     bool _awaiting_response = false;
     bool _tts_active = false;
+    bool _idle_push = false;
     ListenMode _listen_mode = ListenMode::None;
     ActivationPhase _activation_phase = ActivationPhase::CheckRequired;
     TickType_t _next_prepare_tick = 0;
@@ -274,6 +278,7 @@ private:
     esp_err_t stopUplink(bool notify_server);
     void cancelManualConversation();
     void closeChannel(bool abort_speaking);
+    bool stopConversation(bool abort_speaking);
     void resetChannelState();
     void handlePlaybackDrained();
     void checkPlaybackDrained();

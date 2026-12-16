@@ -64,6 +64,7 @@ typedef enum {
 typedef struct {
     esp_xiaozhi_chat_tts_state_kind_t state;  /*!< TTS state kind (start / stop / sentence_start) */
     const char *text;  /*!< Non-NULL only when state is SENTENCE_START */
+    const char *source; /*!< Optional TTS source; valid only during callback */
 } esp_xiaozhi_chat_tts_state_t;
 
 /**

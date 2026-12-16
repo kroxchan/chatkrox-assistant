@@ -562,6 +562,6 @@ direct_dependencies:
 - lvgl/lvgl
 - waveshare/esp32_s3_touch_amoled_2_16
 - waveshare/esp_lcd_touch_cst9217
-manifest_hash: 1efb5d48d789c150a9e5528a1b603bdc266eead0450b5696ab1e42577fc1faa4
+manifest_hash: 53546a88bb4ce28525d46d1f11dd07f00902a5614c935fe64ffe6bbafb9e2d26
 target: esp32s3
 version: 2.0.0

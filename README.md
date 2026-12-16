@@ -2,7 +2,7 @@
 
 Chatkrox 是一个实时语音助手：网页、安卓 App 和 ESP32 桌面设备用**同一个账号**聊天，共享会话上下文、记忆、人设和用量。
 
-[ESP32 固件 v1.0.0](https://github.com/kroxchan/chatkrox-assistant/releases/tag/device-v1.0.0) · [后端文档](backend/README.md) · [部署与刷写](docs/deployment.md) · [开发记录](docs/development-history.md)
+[ESP32 固件 v1.0.0](https://github.com/kroxchan/chatkrox-assistant/releases/tag/device-v1.0.0) · [后端文档](backend/README.md) · [部署与刷写](docs/deployment.md) · [健康提醒固件](docs/health-firmware.md) · [开发记录](docs/development-history.md)
 
 ## 架构
 
@@ -41,6 +41,7 @@ Chatkrox 是一个实时语音助手：网页、安卓 App 和 ESP32 桌面设�
 - **记忆**：账号级事实与摘要、每轮对话记录、按关键词检索历史记录（`search_history`）。
 - **联网搜索**：Tavily，带当前时间、`time_range`、日期和来源信息；结果按相关度过滤。
 - **模型可选**：默认 `deepseek-chat`；在「设置 → 自定义设置 → DeepSeek 模型」可填 `deepseek-v4-pro`（自动关闭思考以适配语音链路）。
+- **健康提醒**：源码包含健康记录、分析、健康页和提醒调度；最新固件在 Chatkrox 可见期间常连，空闲接收提醒，BOOT 中止提醒后再按一次开始聆听。完整端云提醒仍需联测，见[实施方案](docs/health-assistant-plan.md)和[固件验收范围](docs/health-firmware-validation.md)。
 
 ## 快速开始
 
@@ -77,7 +78,7 @@ export DEEPSEEK_MODEL=deepseek-chat
 
 `frontend/standalone/` 是纯静态文件，用任意静态服务器托管即可。反向代理把以下路径转到后端：
 
-`/activate`、`/voice`（WebSocket）、`/account`、`/memory`、`/history`、`/stats`、`/chatkrox/*`
+`/activate`、`/voice`（WebSocket）、`/account`、`/memory`、`/history`、`/stats`、`/chatkrox/*`、`/health`、`/health/*`
 
 网页使用相对路径请求 API，不需要改构建配置；请配置有效的 HTTPS 证书并允许 WebSocket Upgrade。
 
@@ -131,6 +132,7 @@ export DEEPSEEK_MODEL=deepseek-chat
 ## 当前状态
 
 - 已实机验证：ESP32 保配置刷写、Wi-Fi 重连、六位码绑定、TLS 连接、双向 Opus 及真人多轮通话（固件 `device-v1.0.0`）。
+- 最新固件源码另包含正式 Logo、中文 Wi-Fi、通话音量增益、单页桌面和健康提醒常连。健康提醒候选已保配置刷板，板上模拟事件测试通过；真实定时推送、实体 BOOT 与一小时空闲尚待验收。已有 `device-v1.0.0` Release 不包含这些后续改动，应[从源码构建](docs/deployment.md)。
 - 网页端：入口激活 → 绑定设备 → 人设 → 聊天；设置页包含自定义设置、切换激活码、设备绑定、恢复出厂设置。
 - 仍建议单独验收：长时间通话、不同底噪环境、断网恢复、任意时刻插话打断。
 

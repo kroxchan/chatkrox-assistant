@@ -74,7 +74,8 @@ public:
         std::function<void()> onServerGoodbye;
         std::function<void(TextRole role, const std::string &text)> onText;
         std::function<void(const std::string &emotion)> onEmotion;
-        std::function<void(TtsState state, const std::string &text)> onTts;
+        std::function<void(TtsState state, const std::string &text,
+                           const std::string &source)> onTts;
 
         // The audio buffer is valid only for the duration of this callback.
         std::function<void(

@@ -2,6 +2,7 @@
 #include "../Settings.hpp"
 #include "SettingsUI.hpp"
 #include "system_status.hpp"
+#include "cbin_font.h"
 
 #define ESP_UTILS_LOG_TAG "BS:WlanPage"
 #include "esp_lib_utils.h"
@@ -14,8 +15,25 @@ LV_IMG_DECLARE(wifi_2);
 LV_IMG_DECLARE(wifi_3);
 LV_IMG_DECLARE(wifi_4);
 
+extern const uint8_t wlan_font_data[] asm("_binary_font_puhui_common_20_4_bin_start");
+
 namespace esp_brookesia::apps
 {
+    // The glyph data is mapped from flash and needs no PSRAM copy. Keep
+    // the font descriptor valid for all WLAN labels for the life of the app.
+    static const lv_font_t *wlan_text_font()
+    {
+        static lv_font_t *font = cbin_font_create(const_cast<uint8_t *>(wlan_font_data));
+        return font ? font : &lv_font_montserrat_20;
+    }
+
+    static void set_wlan_label_font(lv_obj_t *label)
+    {
+        if (label) {
+            lv_obj_set_style_text_font(label, wlan_text_font(), LV_PART_MAIN);
+        }
+    }
+
     static void copy_bounded_ssid(char *destination, size_t destination_size,
                                   const uint8_t *source, size_t source_size)
     {
@@ -203,7 +221,7 @@ namespace esp_brookesia::apps
         list1 = settings_ui::create_content_list(page_root);
         lv_obj_add_style(list1, &style_list, LV_PART_MAIN);
 
-        settings_ui::add_section(list1, "Network", style_list_text);
+        set_wlan_label_font(settings_ui::add_section(list1, "无线网络", style_list_text));
 
         lv_obj_t *wlan_btn = lv_list_add_button(list1, nullptr, "Wi-Fi");
         lv_obj_add_style(wlan_btn, &style_list_btn, LV_PART_MAIN);
@@ -251,12 +269,10 @@ namespace esp_brookesia::apps
         lv_obj_set_style_arc_color(spinner, lv_color_hex(settings_ui::COLOR_ACCENT), LV_PART_INDICATOR);
 
         password_title = lv_label_create(page_root);
-        lv_label_set_text(password_title, "Connect to network");
+        lv_label_set_text(password_title, "连接到网络");
         lv_label_set_long_mode(password_title, LV_LABEL_LONG_MODE_DOTS);
         lv_obj_set_width(password_title, content_width);
-        lv_obj_set_style_text_font(password_title,
-                                   round_page ? &lv_font_montserrat_20 : &lv_font_montserrat_24,
-                                   LV_PART_MAIN);
+        set_wlan_label_font(password_title);
         lv_obj_set_style_text_color(password_title, lv_color_hex(settings_ui::COLOR_PRIMARY_TEXT), LV_PART_MAIN);
         lv_obj_align(password_title, LV_ALIGN_TOP_MID, 0, header_bottom + (round_page ? 12 : 20));
         lv_obj_add_flag(password_title, LV_OBJ_FLAG_HIDDEN);
@@ -458,7 +474,7 @@ namespace esp_brookesia::apps
             }
 
             if (page->password_title) {
-                lv_label_set_text_fmt(page->password_title, "Connect to %s", page->wifi_ssid);
+                lv_label_set_text_fmt(page->password_title, "连接到 %s", page->wifi_ssid);
                 lv_obj_remove_flag(page->password_title, LV_OBJ_FLAG_HIDDEN);
             }
             lv_textarea_set_text(ta, "");
@@ -502,13 +518,15 @@ namespace esp_brookesia::apps
         self->wifi_btns.clear();
 
         // Connected WLAN
-        self->connected_text = lv_list_add_text(self->list1, "Connected WLAN");
+        self->connected_text = lv_list_add_text(self->list1, "已连接");
         lv_obj_add_style(self->connected_text, &self->style_list_text, LV_PART_MAIN);
+        set_wlan_label_font(self->connected_text);
         lv_obj_add_flag(self->connected_text, LV_OBJ_FLAG_HIDDEN);
 
         self->conn_btn = lv_list_add_button(self->list1, nullptr, "SSID");
         lv_obj_add_style(self->conn_btn, &self->style_list_btn, LV_PART_MAIN);
         settings_ui::use_ellipsis_for_button_label(self->conn_btn);
+        set_wlan_label_font(settings_ui::get_button_label(self->conn_btn));
         lv_obj_add_flag(self->conn_btn, LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(self->conn_btn, LV_OBJ_FLAG_CLICKABLE);
 
@@ -545,8 +563,9 @@ namespace esp_brookesia::apps
         lv_label_set_text(self->wifi_icon, LV_SYMBOL_CLOSE);
         lv_obj_set_style_text_font(self->wifi_icon, &lv_font_montserrat_26, LV_PART_MAIN);
         // Available WLAN
-        self->available_text = lv_list_add_text(self->list1, "Available WLAN");
+        self->available_text = lv_list_add_text(self->list1, "可用网络");
         lv_obj_add_style(self->available_text, &self->style_list_text, LV_PART_MAIN);
+        set_wlan_label_font(self->available_text);
 
         uint16_t display_count = self->scanned_ap_count;
         if (display_count > DEFAULT_SCAN_LIST_SIZE) {
@@ -562,6 +581,7 @@ namespace esp_brookesia::apps
             lv_obj_add_style(wifi_btn, &self->style_list_btn, LV_PART_MAIN);
             lv_obj_add_style(wifi_btn, &self->style_list_btn_pressed, LV_STATE_PRESSED);
             settings_ui::use_ellipsis_for_button_label(wifi_btn);
+            set_wlan_label_font(settings_ui::get_button_label(wifi_btn));
 
             lv_obj_t *icon = lv_image_create(wifi_btn);
             if (self->ap_info[i].rssi > -25)
@@ -619,7 +639,7 @@ namespace esp_brookesia::apps
             copy_bounded_ssid(self->wifi_ssid, sizeof(self->wifi_ssid),
                               wifi_config.sta.ssid, sizeof(wifi_config.sta.ssid));
             lv_obj_remove_flag(self->connected_text, LV_OBJ_FLAG_HIDDEN);
-            lv_list_set_button_text(self->list1, self->conn_btn, (const char*)wifi_config.sta.ssid);
+            lv_list_set_button_text(self->list1, self->conn_btn, self->wifi_ssid);
             lv_obj_remove_flag(self->conn_btn, LV_OBJ_FLAG_HIDDEN);
             lv_label_set_text(self->wifi_icon, LV_SYMBOL_OK);
         } else {

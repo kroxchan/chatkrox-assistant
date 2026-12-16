@@ -11,7 +11,9 @@
 #include "XiaozhiAudioProcessor.hpp"
 #include "XiaozhiLocalization.hpp"
 #include "XiaozhiUi.hpp"
+#include "VoicePlaybackGain.hpp"
 #include "ChatkroxButton.hpp"
+#include "ChatkroxSessionPolicy.hpp"
 #include "driver/gpio.h"
 
 #include <new>
@@ -36,7 +38,7 @@
 #define ESP_UTILS_LOG_TAG "BS:XiaozhiApp"
 #include "esp_lib_utils.h"
 
-LV_IMG_DECLARE(img_app_xiaozhi);
+LV_IMAGE_DECLARE(img_app_chatkrox);
 
 namespace esp_brookesia::apps {
 
@@ -219,7 +221,7 @@ XiaozhiApp *XiaozhiApp::requestInstance(bool use_status_bar, bool use_navigation
 }
 
 XiaozhiApp::XiaozhiApp(bool use_status_bar, bool use_navigation_bar):
-    App("Chatkrox", &img_app_xiaozhi, true, use_status_bar, use_navigation_bar)
+    App("Chatkrox", &img_app_chatkrox, true, use_status_bar, use_navigation_bar)
 {
     _lifecycle_mutex = xSemaphoreCreateMutex();
 }
@@ -673,14 +675,15 @@ void XiaozhiApp::refreshUi()
     const bool thinking = state == State::Listening && strcmp(emotion, "thinking") == 0;
     if (thinking) activity = Activity::Thinking;
     _ui->setActivity(activity);
-    _ui->setPowerIdle(state == State::Ready && _channel_state.load() == ChannelState::Closed);
+    _ui->setPowerIdle(state == State::Ready);
     const uint32_t binding_animation = _binding_animation.load();
     if (binding_animation != _binding_animation_displayed && state != State::ActivationRequired) {
         _binding_animation_displayed = binding_animation;
         _ui->celebrateBinding();
     }
     _ui->setNetworkReady(_network_ready.load());
-    _ui->setStatus(thinking ? stateText(State::Processing) : stateText(state));
+    _ui->setStatus(_reminder_playing.load() ? "提醒" :
+                   (thinking ? stateText(State::Processing) : stateText(state)));
     _ui->setChatMessage(role, text);
     _ui->setEmotion(emotion[0] ? emotion : "neutral");
     _ui->setActivation(
@@ -1048,9 +1051,10 @@ void XiaozhiApp::handleControlEvent(const ControlEvent &event)
         } else if (_state.load() == State::Listening ||
                    _state.load() == State::Speaking ||
                    _state.load() == State::Processing) {
-            closeChannel(true);
-            setState(State::Ready);
-            enterReadyAudioMode();
+            if (stopConversation(true)) {
+                setState(State::Ready);
+                enterReadyAudioMode();
+            }
         }
         break;
     case ControlEventType::AnnounceActivation:
@@ -1097,6 +1101,21 @@ void XiaozhiApp::handleControlEvent(const ControlEvent &event)
     case ControlEventType::TransportConnected:
         _transport_connected = true;
         _server_goodbye_generation.store(0);
+        if (_visible.load() && _chat_started.load()) {
+            if (!ensureAudioReady()) {
+                destroyChat();
+                schedulePrepare(RETRY_INTERVAL_MS);
+                break;
+            }
+            esp_err_t ret = openAudioChannel();
+            if (ret != ESP_OK) {
+                destroyChat();
+                setError(ret, "Open persistent Chatkrox channel");
+                schedulePrepare(RETRY_INTERVAL_MS);
+                break;
+            }
+            ESP_UTILS_LOGI("Chatkrox persistent channel ready");
+        }
         if (_chat_started.load() &&
                 (_state.load() == State::Connecting ||
                  _state.load() == State::Preparing ||
@@ -1179,7 +1198,7 @@ void XiaozhiApp::handleControlEvent(const ControlEvent &event)
         break;
     case ControlEventType::ChatText:
         if (_channel_state.load() == ChannelState::Open &&
-                _listen_mode != ListenMode::None) {
+                (_listen_mode != ListenMode::None || _idle_push)) {
             ESP_UTILS_LOGI(
                 "Server text received (role=%u, bytes=%u)",
                 static_cast<unsigned int>(event.role),
@@ -1209,12 +1228,18 @@ void XiaozhiApp::handleControlEvent(const ControlEvent &event)
         break;
     case ControlEventType::TtsStart: {
         State state = _state.load();
-        if (_channel_state.load() == ChannelState::Open &&
-                _listen_mode != ListenMode::None &&
-                (state == State::Listening ||
-                 state == State::Processing ||
-                 state == State::Speaking)) {
-            if (!setAudioModes(_visible.load(), false) && _visible.load()) {
+        const auto admission = ChatkroxSessionPolicy::admitTts(
+            _visible.load(), _channel_state.load() == ChannelState::Open,
+            state == State::Ready,
+            _listen_mode != ListenMode::None &&
+                (state == State::Listening || state == State::Processing ||
+                 state == State::Speaking),
+            event.flag
+        );
+        if (admission != ChatkroxSessionPolicy::Tts::Reject) {
+            _idle_push = admission == ChatkroxSessionPolicy::Tts::IdlePush;
+            _reminder_playing.store(event.flag);
+            if (!setAudioModes(!_idle_push && _visible.load(), false) && _visible.load()) {
                 closeChannel(false);
                 shutdownAudio();
                 destroyChat();
@@ -1228,6 +1253,9 @@ void XiaozhiApp::handleControlEvent(const ControlEvent &event)
             _accept_playback.store(true);
             ESP_UTILS_LOGI("Server TTS started");
             setState(State::Speaking);
+        } else {
+            _accept_playback.store(false);
+            _incoming_tts.invalidate();
         }
         break;
     }
@@ -1320,6 +1348,7 @@ void XiaozhiApp::handleAppHidden(bool release_audio)
     setAudioModes(false, false);
     if (release_audio) {
         closeChannel(true);
+        destroyChat();
         shutdownAudio();
     } else if (_listen_mode != ListenMode::None && !_tts_active) {
         stopUplink(true);
@@ -1522,7 +1551,13 @@ bool XiaozhiApp::prepareChat()
         event.type = ControlEventType::ChatText;
         event.role = static_cast<uint8_t>(role);
         event.chat_generation = client_generation;
-        event.turn_generation = _turn_generation.load();
+        event.turn_generation = role == XiaozhiClient::TextRole::Assistant ?
+            _incoming_tts.token() : _turn_generation.load();
+        if (role == XiaozhiClient::TextRole::Assistant &&
+                !ChatkroxSessionPolicy::sameTurn(event.turn_generation,
+                                                 _turn_generation.load())) {
+            return;
+        }
         copyString(event.text, sizeof(event.text), text.c_str());
         (void)postControlEvent(event);
     };
@@ -1536,7 +1571,8 @@ bool XiaozhiApp::prepareChat()
     };
     callbacks.onTts = [this, client_generation](
         XiaozhiClient::TtsState state,
-        const std::string &text
+        const std::string &text,
+        const std::string &source
     ) {
         if (_chat_generation.load() != client_generation) {
             return;
@@ -1549,13 +1585,35 @@ bool XiaozhiApp::prepareChat()
         event.type = state == XiaozhiClient::TtsState::Start ?
                      ControlEventType::TtsStart : ControlEventType::TtsStop;
         event.chat_generation = client_generation;
-        event.turn_generation = _turn_generation.load();
-        if (state == XiaozhiClient::TtsState::Start &&
-                _channel_state.load() == ChannelState::Open &&
-                _chat_started.load() && !_shutdown.load()) {
+        event.flag = source == "reminder";
+        if (state == XiaozhiClient::TtsState::Start) {
+            const State current = _state.load();
+            const ChannelState channel = _channel_state.load();
+            event.turn_generation = _turn_generation.load();
+            const bool admitted = _incoming_tts.begin(
+                _visible.load() && _chat_started.load() && !_shutdown.load(),
+                channel == ChannelState::Open || channel == ChannelState::Opening,
+                current == State::Ready ||
+                    (current == State::Connecting && channel == ChannelState::Opening),
+                current == State::Listening || current == State::Processing ||
+                    current == State::Speaking,
+                event.flag, event.turn_generation
+            );
+            if (!admitted) {
+                return;
+            }
             _accept_playback.store(true);
+        } else {
+            event.turn_generation = _incoming_tts.token();
+            if (!ChatkroxSessionPolicy::sameTurn(event.turn_generation,
+                                                 _turn_generation.load())) {
+                return;
+            }
         }
-        (void)postControlEvent(event);
+        if (!postControlEvent(event)) {
+            _accept_playback.store(false);
+            _incoming_tts.invalidate();
+        }
     };
     callbacks.onAudio = [this, client_generation](
         const uint8_t *data,
@@ -1573,13 +1631,15 @@ bool XiaozhiApp::prepareChat()
                 !data || len == 0 || len > sizeof(AudioPacket::data) ||
                 !_playback_queue || !_audio_tasks_running.load() ||
                 !_accept_playback.load() ||
-                _channel_state.load() != ChannelState::Open ||
+                !_incoming_tts.accepts(_turn_generation.load()) ||
+                (_channel_state.load() != ChannelState::Open &&
+                 _channel_state.load() != ChannelState::Opening) ||
                 _shutdown.load()) {
             return;
         }
 
         AudioPacket packet = {};
-        packet.turn_generation = _turn_generation.load();
+        packet.turn_generation = _incoming_tts.token();
         packet.timestamp = timestamp;
         packet.sample_rate = static_cast<uint16_t>(
             sample_rate > 0 && sample_rate <= UINT16_MAX ?
@@ -1602,7 +1662,8 @@ bool XiaozhiApp::prepareChat()
         if (_accept_playback.load() &&
                 _chat_generation.load() == client_generation &&
                 packet.turn_generation == _turn_generation.load() &&
-                _channel_state.load() == ChannelState::Open &&
+                (_channel_state.load() == ChannelState::Open ||
+                 _channel_state.load() == ChannelState::Opening) &&
                 xQueueSend(_playback_queue, &packet, 0) == pdTRUE) {
             _last_audio_packet_tick.store(xTaskGetTickCount());
         }
@@ -2521,16 +2582,62 @@ esp_err_t XiaozhiApp::stopUplink(bool notify_server)
 
 void XiaozhiApp::cancelManualConversation()
 {
-    closeChannel(true);
+    if (stopConversation(true)) {
+        clearConversationUi();
+        setState(State::Ready);
+        enterReadyAudioMode();
+    }
+}
+
+bool XiaozhiApp::stopConversation(bool abort_speaking)
+{
+    setAudioModes(false, false);
+    _accept_playback.store(false);
+    _incoming_tts.invalidate();
+    _turn_generation.fetch_add(1);
+    XiaozhiClient *protocol = _protocol.load();
+    esp_err_t ret = ESP_ERR_INVALID_STATE;
+    if (protocol && _channel_state.load() == ChannelState::Open &&
+            _audio_tx_mutex &&
+            xSemaphoreTake(_audio_tx_mutex, portMAX_DELAY) == pdTRUE) {
+        ret = ESP_OK;
+        if (abort_speaking && (_tts_active || _awaiting_response ||
+                _state.load() == State::Speaking ||
+                _state.load() == State::Processing)) {
+            ret = protocol->sendAbortSpeaking(XiaozhiClient::AbortReason::None);
+        }
+        if (_listen_mode != ListenMode::None) {
+            const esp_err_t stop_ret = protocol->sendStopListening();
+            if (ret == ESP_OK) ret = stop_ret;
+        }
+        xSemaphoreGive(_audio_tx_mutex);
+    }
+    _uplink_ready.store(false);
+    _awaiting_response = false;
+    _tts_active = false;
+    _tts_stop_pending.store(false);
+    _drain_event_posted.store(false);
+    _listen_mode = ListenMode::None;
+    _idle_push = false;
+    _reminder_playing.store(false);
     clearConversationUi();
-    setState(State::Ready);
-    enterReadyAudioMode();
+    if (!resetPlaybackBuffer(true) ||
+            !waitForPlaybackIdle(PLAYBACK_IDLE_WAIT_MS) || ret != ESP_OK) {
+        closeChannel(false);
+        destroyChat();
+        setState(_network_ready.load() ? State::Connecting : State::NetworkRequired);
+        schedulePrepare(RETRY_INTERVAL_MS);
+        return false;
+    }
+    ESP_UTILS_LOGI("Chatkrox conversation stopped; channel retained");
+    return true;
 }
 
 void XiaozhiApp::closeChannel(bool abort_speaking)
 {
     setAudioModes(false, false);
     _accept_playback.store(false);
+    _incoming_tts.invalidate();
     _turn_generation.fetch_add(1);
     resetPlaybackBuffer(false);
     XiaozhiClient *protocol = _protocol.load();
@@ -2561,12 +2668,15 @@ void XiaozhiApp::resetChannelState()
     _uplink_ready.store(false);
     _channel_state.store(ChannelState::Closed);
     _accept_playback.store(false);
+    _incoming_tts.invalidate();
     _awaiting_response = false;
     _tts_active = false;
     _tts_stop_pending.store(false);
     _drain_event_posted.store(false);
     _restart_transport_after_playback.store(false);
     _listen_mode = ListenMode::None;
+    _idle_push = false;
+    _reminder_playing.store(false);
     clearConversationUi();
     resetPlaybackBuffer(false);
 }
@@ -2608,7 +2718,9 @@ void XiaozhiApp::handlePlaybackDrained()
             _channel_state.load() != ChannelState::Open) {
         return;
     }
-    if (_listen_mode == ListenMode::AutoStop) {
+    _incoming_tts.invalidate();
+    if (ChatkroxSessionPolicy::resumeListening(_idle_push,
+                                               _listen_mode == ListenMode::AutoStop)) {
         if (!resetPlaybackBuffer(true)) {
             closeChannel(false);
             shutdownAudio();
@@ -2653,6 +2765,15 @@ void XiaozhiApp::handlePlaybackDrained()
         _uplink_started_tick.store(xTaskGetTickCount());
         ESP_UTILS_LOGI("Listening resumed (mode=auto)");
     } else {
+        _idle_push = false;
+        _reminder_playing.store(false);
+        if (!resetPlaybackBuffer(true)) {
+            closeChannel(false);
+            destroyChat();
+            schedulePrepare(RETRY_INTERVAL_MS);
+            return;
+        }
+        _turn_generation.fetch_add(1);
         clearConversationUi();
         _listen_mode = ListenMode::None;
         _awaiting_response = false;
@@ -3142,9 +3263,11 @@ void XiaozhiApp::playAudio()
             }
         } else if (decoded && _accept_playback.load() &&
                 packet.turn_generation == _turn_generation.load()) {
+            const int gain = chatkrox::voicePlaybackGainQ10(bsp_extra_codec_volume_get());
             for (size_t i = 0; i < playback_samples; ++i) {
-                stereo[i * 2] = playback_pcm[i];
-                stereo[i * 2 + 1] = playback_pcm[i];
+                const int16_t sample = chatkrox::scaleVoicePlaybackSample(playback_pcm[i], gain);
+                stereo[i * 2] = sample;
+                stereo[i * 2 + 1] = sample;
             }
             size_t written = 0;
             size_t write_size =
