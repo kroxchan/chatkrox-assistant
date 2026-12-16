@@ -913,9 +913,19 @@ async def account_handler(request):
             out['unbound'] = target if ok else ''
             if not ok:
                 return web.json_response({'error': 'device_not_bound'}, status=404)
-        if 'persona' not in payload and not payload.get('new_session') and not payload.get('unbind_device'):
+        if payload.get('disconnect_devices'):
+            import devices as device_store
+            removed = device_store.unbind_all_for_account(account)
+            out['disconnected'] = removed
+            try:
+                import device_api
+                await device_api.disconnect_account(account)
+            except Exception:  # noqa: BLE001
+                pass
+        if ('persona' not in payload and not payload.get('new_session')
+                and not payload.get('unbind_device') and not payload.get('disconnect_devices')):
             return web.json_response({'error': 'persona_required'}, status=400)
-        if payload.get('unbind_device'):
+        if payload.get('unbind_device') or payload.get('disconnect_devices'):
             import devices as device_store
             out['devices'] = device_store.list_for_account(account)
         return json_utf8(out)
