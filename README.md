@@ -34,6 +34,16 @@
 
 设备 WebSocket 走 `/chatkrox/v1/voice/`。板端采集与同步前处理运行在 CPU1，编码和播放留在 CPU0。服务器对设备采用独立的语音检测策略，避免开发板较低的收音电平被网页门限当成背景噪声。完整接口、鉴权和诊断字段见[后端说明](backend/README.md#接口)。
 
+这套系统建立在成熟开源组件之上。桌面框架、板级驱动、Opus 编解码、语音前处理和中文字库复用上游能力；Chatkrox 的开发重点是将它们接入自己的账号与语音服务，并在目标板上解决配置、资源生命周期、内存和调度问题。
+
+| 工程工作 | 解决的问题 |
+| --- | --- |
+| 产品交互与状态衔接 | 将配网、声音和显示统一到设置；用 BOOT 控制通话，字幕与 Krox 动画随状态切换 |
+| 设备登记与绑定 | 用六位设备码关联账号，以持久化设备身份领取独立令牌；设备无需填写服务商密钥 |
+| 配置迁移与更新 | 校验旧配置结构、保留已有设置，用五镜像定点刷写和回读校验保护配置区 |
+| TLS 与双核音频调优 | 处理 TLS 验签内存分配失败，调整采集与 AFE 的任务核心，保留证书校验和看门狗 |
+| 端云音频适配 | 设备使用双向 Opus 和独立语音检测，网页继续使用 PCM；结合两端日志定位切段与回复问题 |
+
 ## 从源码构建或自建服务
 
 **固件。** 安装 [ESP-IDF v5.5.5](https://github.com/espressif/esp-idf/tree/v5.5.5) 的 ESP32-S3 工具链，在已加载 ESP-IDF 环境的终端运行：
@@ -75,3 +85,11 @@ bash build.sh
 ## 参考来源与许可
 
 固件以 Waveshare 原厂示例和 2.16 英寸 BSP 为基础，使用 Espressif Brookesia、ESP-IDF、LVGL 等组件，并参考小智 `xiaozhi-esp32` 的语音链路、引入其 OGG 解封装实现。Chatkrox 实现和适配了产品桌面与通话交互、设备绑定、服务端接入、动画、保配置升级及实机调优。准确的引用范围、上游版本和原许可见[第三方说明](THIRD_PARTY_NOTICES.md)；各组件保留自身条款。
+
+对首发固件源码的逐行比对显示：排除生成的字体、图片数组和测试后，约 **96%** 的非空源码行可与所核对的原厂及板级参考副本匹配；再排除基本原样保留的 Brookesia 核心，匹配比例约 **92%**。这说明固件大量复用已有实现。该统计不包含独立下载的 SDK、模型及后端，也不是原创率或开发工作量评估；改动少量代码仍可能需要完整的端云排障和真机验证。统计口径及工程取舍见[开发历程](docs/development-history.md#源码复用与工程贡献)。
+
+## 致谢
+
+感谢 [Waveshare](https://github.com/waveshareteam) 提供开发板驱动、硬件资料和原厂 Brookesia 示例；感谢 [Espressif](https://github.com/espressif) 提供 ESP-IDF、ESP-Brookesia、ESP-SR、音频组件与协议实现；感谢 [小智 xiaozhi-esp32](https://github.com/78/xiaozhi-esp32) 的作者和贡献者公开语音终端的实现与实践。
+
+感谢 [LVGL](https://github.com/lvgl/lvgl)、[esp-audio-player](https://github.com/chmorgan/esp-audio-player)、[xiaozhi-fonts](https://components.espressif.com/components/78/xiaozhi-fonts)、[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)、[PyAV](https://github.com/PyAV-Org/PyAV) 和 [aiohttp](https://github.com/aio-libs/aiohttp) 等项目的维护者，为界面、中文字库、音频处理和后端服务提供基础能力。也感谢参与后端适配、真机测试和问题反馈的协作者，让设备从能编译、能连接逐步走到可以完成真人对话。
