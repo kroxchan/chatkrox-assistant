@@ -206,7 +206,8 @@ async def generate_daily(account, date, force=False):
         current = health_store.read_day(account, date)
         if not health_store.day_has_data(current['meta']):
             return ''
-        if current.get('analysis') and not force:
+        stale = bool((current.get('meta') or {}).get('analysis_meta', {}).get('stale'))
+        if current.get('analysis') and not force and not stale:
             return current['analysis']
         prompt = _daily_prompt(account, date)
         if not prompt:
@@ -224,6 +225,7 @@ async def generate_daily(account, date, force=False):
             'generated_at': _dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
             'model': model,
             'based_on': [date],
+            'stale': False,
         }
         health_store.write_day(account, date, meta, text)
         _store_suggestions(account, data, f'daily/{date}.md')
