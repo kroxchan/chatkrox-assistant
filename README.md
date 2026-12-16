@@ -94,7 +94,7 @@ export DEEPSEEK_MODEL=deepseek-chat
 
 ### 4. 安卓 APK（可选）
 
-安卓壳只是一个 WebView，起点地址在客户端的 `MainActivity.java`（`START_URL`）。请把它改为你自己的网页地址后再打包；仓库和发布包不绑定任何部署地址。
+安卓壳只是一个 WebView：本仓库不包含安卓壳工程；如果自行打包或使用现有壳，把加载地址改成你自己的网页地址即可。
 
 ## 主要接口
 
