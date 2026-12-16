@@ -148,6 +148,33 @@
   #view-onboard textarea { min-height: 170px; padding: 15px 15px; border-radius: 13px; }
   #view-onboard .primary { margin-top: 22px !important; padding: 16px; border-radius: 14px; }
   #view-onboard .ghost.wide { margin-top: 14px; padding: 14px; }
+
+  /* ---------- settings cards / account ---------- */
+  #tabbar button .ico { width:22px; height:22px; }
+  #tabbar button .ico svg { width:100%; height:100%; display:block; fill:none; stroke:currentColor;
+                            stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  .account-card { padding: 18px 18px 14px; border-radius: 16px; background: #141416; border: 1px solid #1f1f24; }
+  .account-card .acct-name { font-size: 22px; font-weight: 650; letter-spacing: .01em; margin-bottom: 8px; }
+  .account-card .acct-row { display: flex; justify-content: space-between; align-items: baseline;
+                            font-size: 13px; color: #8d8d96; padding: 5px 0; }
+  .account-card .acct-row b { color: #e6e6ea; font-weight: 550; font-size: 13px; }
+  .account-card .acct-id { margin-top: 8px; font-size: 11px; color: #5f5f68; letter-spacing: .04em; word-break: break-all; }
+  .card { border: 1px solid #1f1f24; border-radius: 16px; background: #141416; overflow: hidden; }
+  .card summary { list-style: none; cursor: pointer; display: flex; align-items: center;
+                  justify-content: space-between; padding: 16px 18px; font-size: 15px; color: #e9e9ee; }
+  .card summary::-webkit-details-marker { display: none; }
+  .card summary::after { content: ''; width: 7px; height: 7px; border-right: 1.5px solid #6f6f7a;
+                         border-bottom: 1.5px solid #6f6f7a; transform: rotate(45deg); margin-left: 10px;
+                         transition: transform .2s; }
+  .card[open] summary::after { transform: rotate(-135deg); }
+  .card-body { padding: 0 18px 18px; display: flex; flex-direction: column; gap: 10px; }
+  #view-settings .card-body label { font-size: 12px; color: #8d8d96; margin-top: 6px; margin-bottom: 0; }
+  #view-settings .card-body input, #view-settings .card-body select {
+    width: 100%; padding: 12px 13px; border-radius: 11px; border: 1px solid #2a2a32;
+    background: #1b1b20; color: #f2f2f2; font-size: 14px; min-height: 46px;
+  }
+  #view-settings .card-body .primary { width: 100%; margin-top: 4px; }
+  #view-settings .card-body .ghost.wide { margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -157,7 +184,7 @@
 </div>
 
 <div class="view active" id="view-home">
-<header><span class="brand"><img src="assets/logo-64.png?v=5" alt="" width="26" height="26">chatkrox</span><button id="openSheet">设置</button></header>
+<header><span class="brand"><img src="assets/logo-64.png?v=5" alt="" width="26" height="26">chatkrox</span><button id="newSessionTop" type="button">新会话</button></header>
 <div id="banner"></div>
 <div id="captions"><div id="empty">点下面按钮开始，然后直接说话。</div></div>
 <footer>
@@ -185,50 +212,57 @@
 <div class="view" id="view-settings">
   <header><span class="brand"><img src="assets/logo-64.png?v=6" alt="" width="24" height="24">设置</span></header>
   <div class="page">
-    <label>激活码（填这个就自动配好 Key 和音色）</label>
-    <input id="activation" placeholder="例如 KROX-XXXX-XXXX" autocomplete="off">
-    <button id="activate" type="button" style="margin-top:8px;padding:11px;border-radius:11px;border:none;background:#f2f2f2;color:#0b0b0c;font-weight:600;font-size:15px;">激活</button>
-    <label>后端访问口令</label>
-    <input id="access" type="password" placeholder="48 位访问口令" autocomplete="off">
-    <label>DeepSeek Key（可选 · 留空用服务商托管）</label>
-    <input id="ds" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false">
-    <label>MiniMax Key（可选 · 留空用服务商托管）</label>
-    <input id="mm" type="password" placeholder="可选" autocomplete="off" spellcheck="false">
-    <label>Tavily 搜索 Key（可选 · 留空用服务商托管）</label>
-    <input id="tavily" type="password" placeholder="tvly-..." autocomplete="off" spellcheck="false">
-    <label>语音引擎</label>
-    <select id="engine"><option value="fast">内置音色 · 响应更快</option><option value="minimax">MiniMax 音色 · 更像真人</option></select>
-    
-    <label>音色 ID</label>
-    <input id="voice" placeholder="Chinese (Mandarin)_Lyrical_Voice">
-    <label>TTS 模型（2.8 系列支持语气词）</label>
-    <select id="ttsModel">
-      <option value="speech-2.8-turbo">speech-2.8-turbo · 快，支持语气词</option>
-      <option value="speech-2.8-hd">speech-2.8-hd · 更自然，支持语气词</option>
-      <option value="speech-2.6-turbo">speech-2.6-turbo · 旧版</option>
-      <option value="speech-2.6-hd">speech-2.6-hd · 旧版</option>
-      <option value="speech-02-turbo">speech-02-turbo · 旧版</option>
-    </select>
-    <button id="query" type="button" style="margin-top:8px;padding:11px;border-radius:11px;border:1px solid #2a2a2e;background:#1c1c1f;color:#f2f2f2;font-size:14px;">查询可用声音</button>
-    <select id="voiceList" style="margin-top:8px;display:none"></select>
-    <label>DeepSeek 模型</label>
-    <input id="model" value="deepseek-chat">
-    <p class="hint">激活后 Key 由服务端托管，不会下发到这台设备，也不用你自己填。下面的 Key 输入框只在你想用自己的额度时才需要填；Tavily 是搜索用的，不填就搜不了网。</p>
-    <div class="row-actions"><button id="panelSave" type="button" class="primary">保存</button></div>
-    <div class="section-title"><span>账号</span></div>
-    <div id="accountInfo" class="hint">还没激活</div>
-    <div class="section-title"><span>设备</span></div>
-    <label>设备码（六位数字，设备屏幕上显示）</label>
-    <input id="bindCode" placeholder="123456" inputmode="numeric" maxlength="6" autocomplete="off">
-    <button id="bindBtn" type="button" class="ghost wide">绑定 ESP32 设备</button>
-    <p id="bindMsg" class="hint">网页和 ESP32 用同一个账号：记忆、人设、额度互通。</p>
-    <div class="section-title"><span>会话</span></div>
-    <button id="newSession" type="button" class="ghost wide">开始新会话（只清空聊天上下文）</button>
-    <p class="hint">只影响这一通电话的上下文，账号、人设、口令都不会动。</p>
+    <div id="accountInfo" class="account-card">读取中…</div>
 
-    <div class="section-title"><span>危险操作</span></div>
+    <details class="card">
+      <summary>自定义设置</summary>
+      <div class="card-body">
+        <label>后端访问口令</label>
+        <input id="access" type="password" placeholder="48 位访问口令" autocomplete="off">
+        <label>DeepSeek Key</label>
+        <input id="ds" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false">
+        <label>MiniMax Key</label>
+        <input id="mm" type="password" placeholder="可选" autocomplete="off" spellcheck="false">
+        <label>Tavily 搜索 Key</label>
+        <input id="tavily" type="password" placeholder="tvly-..." autocomplete="off" spellcheck="false">
+        <label>语音引擎</label>
+        <select id="engine"><option value="fast">内置音色 · 响应更快</option><option value="minimax">MiniMax 音色 · 更像真人</option></select>
+        <label>音色 ID</label>
+        <input id="voice" placeholder="Chinese (Mandarin)_Lyrical_Voice">
+        <label>TTS 模型</label>
+        <select id="ttsModel">
+          <option value="speech-2.8-turbo">speech-2.8-turbo · 快，支持语气词</option>
+          <option value="speech-2.8-hd">speech-2.8-hd · 更自然，支持语气词</option>
+          <option value="speech-2.6-turbo">speech-2.6-turbo · 旧版</option>
+          <option value="speech-2.6-hd">speech-2.6-hd · 旧版</option>
+          <option value="speech-02-turbo">speech-02-turbo · 旧版</option>
+        </select>
+        <button id="query" type="button" class="ghost wide">查询可用声音</button>
+        <select id="voiceList" style="display:none"></select>
+        <label>DeepSeek 模型</label>
+        <input id="model" value="deepseek-chat">
+        <div class="row-actions"><button id="panelSave" type="button" class="primary">保存</button></div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>切换激活码</summary>
+      <div class="card-body">
+        <input id="activation" placeholder="输入新的激活码" autocomplete="off" spellcheck="false">
+        <button id="activate" type="button" class="primary">激活</button>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>设备绑定</summary>
+      <div class="card-body">
+        <input id="bindCode" placeholder="设备屏幕上的六位码" inputmode="numeric" maxlength="6" autocomplete="off">
+        <button id="bindBtn" type="button" class="primary">绑定 ESP32</button>
+        <p id="bindMsg" class="hint"></p>
+      </div>
+    </details>
+
     <button id="factoryReset" type="button" class="danger wide">恢复出厂设置</button>
-    <p class="hint">清空这台设备的激活状态、口令、人设和全部设置。需要输入确认词才会执行。</p>
   </div>
 </div>
 
@@ -266,9 +300,9 @@
 </div>
 
 <nav id="tabbar">
-  <button data-view="home" class="active"><span class="ico">◍</span>通话</button>
-  <button data-view="persona"><span class="ico">☺</span>人设</button>
-  <button data-view="settings"><span class="ico">⚙</span>设置</button>
+  <button data-view="home" class="active"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 16 0"/><path d="M8 12a4 4 0 0 1 8 0"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg></span>通话</button>
+  <button data-view="persona"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c.5-3.4 3.4-5.4 7-5.4s6.5 2 7 5.4"/></svg></span>人设</button>
+  <button data-view="settings"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 12h4"/><path d="M12 12h8"/><circle cx="10" cy="12" r="2"/><path d="M4 17h8"/><path d="M16 17h4"/><circle cx="14" cy="17" r="2"/></svg></span>设置</button>
 </nav>
 
 
@@ -407,7 +441,7 @@ function loadSettings() {
   $('persona').value = localStorage.getItem(K.persona) || '';
   if ($('activation')) $('activation').value = localStorage.getItem('voice-ws:code') || '';
 }
-$('openSheet').onclick = () => switchView('settings');
+
 
 $('panelSave').onclick = () => {
   localStorage.setItem('voice-ws:access', $('access').value.trim());
@@ -620,37 +654,36 @@ if (_activate) {
     }
   };
 }
-const _newSession = $('newSession');
-if (_newSession) {
-  _newSession.onclick = async () => {
-    const account = localStorage.getItem(K.account) || '';
-    const access = (localStorage.getItem('voice-ws:access') || '').trim();
-    if (account && access.length >= 32) {
-      try {
-        const res = await fetch('/account', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
-          body: JSON.stringify({ account, new_session: true })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
-        if (data.session) localStorage.setItem(K.session, data.session);
-      } catch (err) {
-        banner('新会话失败：' + (err.message || '未知'), true);
-        return;
-      }
-    } else {
-      localStorage.setItem(K.session, crypto.randomUUID());
+async function startNewSession() {
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  if (account && access.length >= 32) {
+    try {
+      const res = await fetch('/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+        body: JSON.stringify({ account, new_session: true })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      if (data.session) localStorage.setItem(K.session, data.session);
+    } catch (err) {
+      banner('新会话失败：' + (err.message || '未知'), true);
+      return;
     }
-    transcript = [];
-    localStorage.removeItem(TRANSCRIPT_KEY);
-    _serverTranscriptSig = '';
-    const box = document.getElementById('captions');
-    if (box) box.innerHTML = '<div id="empty">点下面按钮开始，然后直接说话。</div>';
-    banner('已开启新会话，网页和 ESP32 的上下文都刷新了');
-    syncTranscriptFromServer(true);
-  };
+  } else {
+    localStorage.setItem(K.session, crypto.randomUUID());
+  }
+  transcript = [];
+  localStorage.removeItem(TRANSCRIPT_KEY);
+  _serverTranscriptSig = '';
+  const box = document.getElementById('captions');
+  if (box) box.innerHTML = '<div id="empty">点下面按钮开始，然后直接说话。</div>';
+  banner('已开启新会话，网页和 ESP32 的上下文都刷新了');
+  syncTranscriptFromServer(true);
 }
+const _newSessionTop = $('newSessionTop');
+if (_newSessionTop) _newSessionTop.onclick = startNewSession;
 // 清除本机 Key 的按钮已删除：Key 由服务端托管，本地不留存 }
 const _unlock = $('unlock');
 if (_unlock) { _unlock.onclick = async () => { try { if (playCtx) { await playCtx.resume(); } } catch (e) {} banner('已尝试恢复播放，请再听一次'); }; }
@@ -686,8 +719,6 @@ function switchView(name, remember = true) {
 document.querySelectorAll('#tabbar button').forEach((btn) => {
   btn.onclick = () => switchView(btn.dataset.view);
 });
-const _openSettings = document.querySelector('header button');
-if (_openSettings) _openSettings.onclick = () => switchView('settings');
 
 // splash: hold briefly, then fade
 (function () {
@@ -718,10 +749,10 @@ async function refreshAccountInfo() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
     const name = data.label ? data.label : '（未命名）';
-    box.innerHTML = '<b>' + escapeHtml(name) + '</b>'
-      + '<br>账号：<code>' + escapeHtml(data.account) + '</code>'
-      + '<br>今日对话：' + data.todayTurns + ' / ' + data.dailyLimit + ' 轮'
-      + '<br>记忆：' + data.facts + ' 条事实 · ' + data.summaries + ' 段摘要';
+    box.innerHTML = '<div class="acct-name">' + escapeHtml(name) + '</div>'
+      + '<div class="acct-row"><span>今日对话</span><b>' + data.todayTurns + ' / ' + data.dailyLimit + ' 轮</b></div>'
+      + '<div class="acct-row"><span>记忆</span><b>' + data.facts + ' 条事实 · ' + data.summaries + ' 段摘要</b></div>'
+      + '<div class="acct-id">' + escapeHtml(data.account) + '</div>';
   } catch (err) {
     box.innerHTML = '<b>' + escapeHtml(account) + '</b><br>用量读取失败：' + escapeHtml(err.message || '未知');
   }
