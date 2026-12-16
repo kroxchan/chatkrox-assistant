@@ -203,6 +203,44 @@
   .device-row .device-id { font-size:13px; color:#c9c9d0; letter-spacing:.02em; word-break:break-all; }
   .device-row button { flex:none; padding:6px 12px; font-size:12px; }
   .device-empty { font-size:12.5px; color:#7d7d87; padding:4px 0; }
+
+  /* ---------- health dashboard ---------- */
+  .health-datebar { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .health-datebar button { background:transparent; border:1px solid #26262c; color:#e6e6ea; padding:8px 14px;
+                           border-radius:999px; font-size:14px; }
+  .health-datebar .health-date-label { flex:1; border:0; font-size:14px; color:#8d8d96; }
+  .health-cards { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .health-card { padding:14px 16px; border-radius:14px; background:#141416; border:1px solid #1f1f24; min-width:0; }
+  .health-card .h-label { font-size:12px; color:#8d8d96; }
+  .health-card .h-value { font-size:21px; font-weight:650; margin-top:5px; letter-spacing:.01em; }
+  .health-card .h-sub { font-size:11px; color:#6f6f7a; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .health-events .h-event { display:flex; gap:10px; padding:9px 0; border-bottom:1px solid #1b1b20; font-size:13.5px; line-height:1.55; }
+  .health-events .h-event:last-child { border-bottom:0; }
+  .health-events .h-time { width:44px; flex:none; color:#7d7d87; font-size:12px; padding-top:2px; }
+  .health-events .h-text { color:#dedee4; min-width:0; word-break:break-word; }
+  .analysis-card { padding:14px 16px; border-radius:14px; background:#141416; border:1px solid #1f1f24;
+                   font-size:13.5px; line-height:1.7; color:#d7d7dd; white-space:pre-wrap; min-height:44px; }
+  .analysis-card:empty::before { content:'暂无'; color:#6f6f7a; }
+  #view-health .page > * { flex: none; }
+  .health-trends .h-trend-row { display:flex; align-items:center; gap:8px; padding:5px 0; font-size:11.5px; color:#8d8d96; }
+  .health-trends .h-trend-date { width:38px; flex:none; }
+  .health-trends .h-trend-bar { flex:1; height:7px; background:#1d1d22; border-radius:999px; overflow:hidden; }
+  .health-trends .h-trend-bar i { display:block; height:100%; background:#8f8fa0; border-radius:999px; }
+  .health-trends .h-trend-val { width:38px; text-align:right; flex:none; }
+  .health-trends .h-trend-meds { width:32px; text-align:right; flex:none; color:#6f6f7a; }
+  .health-period-buttons { display:flex; gap:10px; }
+  .health-period-buttons .ghost { flex:1; padding:10px; }
+  .health-reminder { display:flex; align-items:center; justify-content:space-between; gap:10px;
+                     padding:12px 14px; border-radius:12px; background:#141416; border:1px solid #1f1f24; margin-bottom:8px; }
+  .health-reminder .h-title { font-size:14px; color:#e9e9ee; }
+  .health-reminder .h-meta { font-size:11.5px; color:#7d7d87; margin-top:3px; }
+  .health-reminder button, .health-proposal button { flex:none; padding:6px 12px; font-size:12px; border-radius:999px;
+                                                     border:1px solid #3a2a2a; background:transparent; color:#e08b8b; }
+  .health-proposal { padding:11px 13px; border-radius:12px; border:1px dashed #2b2b33; margin-bottom:8px; font-size:12.5px; color:#a8a8b2; }
+  .health-proposal .h-title { color:#e2e2e8; font-size:13.5px; margin-bottom:4px; }
+  .health-proposal .h-buttons { display:flex; gap:8px; margin-top:8px; }
+  .health-proposal .h-buttons button { border-color:#2f3a2f; color:#9ed3a2; }
+  .health-proposal .h-buttons button.dismiss { border-color:#33333b; color:#8d8d96; }
 </style>
 </head>
 <body>
@@ -221,6 +259,33 @@
   <button id="unlock" type="button" style="display:none;max-width:420px;width:100%;padding:10px;border-radius:999px;border:1px solid #2a2a2e;background:#1c1c1f;color:#f2f2f2;font-size:14px;">听不到声音？点这里开启播放</button>
   <button id="call">开始通话</button>
 </footer>
+</div>
+
+<div class="view" id="view-health">
+  <header><span class="brand"><img src="assets/logo-64.png?v=6" alt="" width="24" height="24">健康</span></header>
+  <div class="page" id="healthPage">
+    <div class="health-datebar">
+      <button id="healthPrev" type="button" aria-label="前一天">‹</button>
+      <button id="healthDate" type="button" class="health-date-label">今天</button>
+      <button id="healthNext" type="button" aria-label="后一天">›</button>
+    </div>
+    <div id="healthSummary" class="health-cards"></div>
+    <div class="section-title"><span>今日记录</span></div>
+    <div id="healthEvents" class="health-events"></div>
+    <div class="section-title"><span>今日分析</span></div>
+    <div id="healthAnalysis" class="analysis-card"></div>
+    <div class="section-title"><span>最近 7 天</span></div>
+    <div id="healthTrends" class="health-trends"></div>
+    <div class="section-title"><span>周期分析</span></div>
+    <div class="health-period-buttons">
+      <button id="healthWeekBtn" type="button" class="ghost">本周</button>
+      <button id="healthMonthBtn" type="button" class="ghost">本月</button>
+    </div>
+    <div id="healthPeriodText" class="analysis-card"></div>
+    <div class="section-title"><span>定时提醒</span></div>
+    <div id="healthReminders"></div>
+    <div id="healthProposals"></div>
+  </div>
 </div>
 
 <div class="view" id="view-persona">
@@ -337,6 +402,7 @@
 
 <nav id="tabbar">
   <button data-view="home" class="active"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 16 0"/><path d="M8 12a4 4 0 0 1 8 0"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg></span>通话</button>
+  <button data-view="health"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-5 4 10L16 12h5"/></svg></span>健康</button>
   <button data-view="persona"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c.5-3.4 3.4-5.4 7-5.4s6.5 2 7 5.4"/></svg></span>人设</button>
   <button data-view="settings"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 12h4"/><path d="M12 12h8"/><circle cx="10" cy="12" r="2"/><path d="M4 17h8"/><path d="M16 17h4"/><circle cx="14" cy="17" r="2"/></svg></span>设置</button>
 </nav>
@@ -710,7 +776,7 @@ if (_unlock) { _unlock.onclick = async () => { try { if (playCtx) { await playCt
 
 // ---------------------------------------------------------------- app shell
 function switchView(name, remember = true) {
-  const needsAccount = ['home', 'persona', 'settings', 'custom', 'activate', 'bind'].includes(name);
+  const needsAccount = ['home', 'health', 'persona', 'settings', 'custom', 'activate', 'bind'].includes(name);
   if (needsAccount) {
     const acct = localStorage.getItem(K.account) || '';
     const acc = (localStorage.getItem('voice-ws:access') || '').trim();
@@ -728,6 +794,7 @@ function switchView(name, remember = true) {
   if (name === 'persona') { loadMemory(); loadPersonaFromServer(); }
   if (name === 'settings') refreshAccountInfo();
   if (name === 'bind') loadDeviceStatus('deviceList');
+  if (name === 'health') { healthDate = healthLocalDate(new Date()); loadHealth(); }
 }
 
 // No account yet -> onboarding. Otherwise restore the last tab.
@@ -1198,6 +1265,214 @@ async function verifyStoredAccount() {
     }
   } catch (e) { /* offline: keep whatever we had */ }
 }
+
+
+// ---------------------------------------------------------------- health dashboard
+let healthDate = '';
+
+function healthLocalDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + d;
+}
+
+function healthAuth() {
+  const account = localStorage.getItem(K.account) || '';
+  const access = (localStorage.getItem('voice-ws:access') || '').trim();
+  return { account, access, headers: { Authorization: 'Bearer ' + access } };
+}
+
+function healthRepeatLabel(rem) {
+  const map = { once: '一次', daily: '每天', weekdays: '工作日', weekends: '周末', weekly: '每周', monthly: '每月' };
+  let text = map[rem.repeat] || rem.repeat || '';
+  if (rem.repeat === 'weekly' && Array.isArray(rem.weekdays) && rem.weekdays.length) {
+    const names = ['日', '一', '二', '三', '四', '五', '六'];
+    text += ' ' + rem.weekdays.map((n) => '周' + (names[n] || n)).join('');
+  }
+  return text;
+}
+
+function renderHealthDay(day) {
+  const data = day.data || {};
+  const sleep = data.sleep || {};
+  const meds = data.meds || [];
+  const symptoms = data.symptoms || [];
+  const taken = meds.filter((m) => m.status === 'taken').length;
+  const cards = [
+    { label: '睡眠', value: sleep.hours != null ? Number(sleep.hours).toFixed(1) + ' 小时' : '—',
+      sub: sleep.quality != null ? '质量 ' + sleep.quality + '/5' : (sleep.wakeups != null ? '醒 ' + sleep.wakeups + ' 次' : '') },
+    { label: '用药', value: meds.length ? taken + ' / ' + meds.length : '—', sub: meds.length ? '已服用' : '还没有记录' },
+    { label: '症状', value: symptoms.length ? String(symptoms.length) : '—',
+      sub: symptoms.length ? symptoms.map((s) => s.name || '不适').slice(0, 3).join('、') : '今天没有提到' },
+    { label: '心情', value: data.mood != null ? data.mood + ' / 5' : '—',
+      sub: data.appetite != null ? '胃口 ' + data.appetite + ' / 5' : '' },
+  ];
+  $('healthSummary').innerHTML = cards.map((c) =>
+    '<div class="health-card"><div class="h-label">' + c.label + '</div>'
+    + '<div class="h-value">' + escapeHtml(c.value) + '</div>'
+    + '<div class="h-sub">' + escapeHtml(c.sub) + '</div></div>'
+  ).join('');
+
+  const events = day.events || [];
+  if (!events.length) {
+    $('healthEvents').innerHTML = '<div class="hint">今天还没有健康记录。和助手说话时提到睡眠、用药、身体感受，会自动记到这里。</div>';
+  } else {
+    $('healthEvents').innerHTML = events.map((e) =>
+      '<div class="h-event"><span class="h-time">' + escapeHtml(e.time || '—') + '</span>'
+      + '<span class="h-text">' + escapeHtml(e.text || '') + '</span></div>'
+    ).join('');
+  }
+  const analysis = (day.analysis || '').trim();
+  $('healthAnalysis').textContent = analysis || '今天的分析会在有了记录之后自动生成。';
+}
+
+function renderHealthTrends(days) {
+  if (!days || !days.length) {
+    $('healthTrends').innerHTML = '<div class="hint">最近还没有可显示的记录。</div>';
+    return;
+  }
+  const max = Math.max(1, ...days.map((d) => Number(d.sleep_hours) || 0), 8);
+  $('healthTrends').innerHTML = days.map((d) => {
+    const hours = d.sleep_hours != null ? Number(d.sleep_hours) : null;
+    const pct = hours != null ? Math.min(100, Math.round(hours / max * 100)) : 0;
+    const meds = d.meds_total ? d.meds_taken + '/' + d.meds_total : '';
+    return '<div class="h-trend-row"><span class="h-trend-date">' + escapeHtml((d.date || '').slice(5)) + '</span>'
+      + '<div class="h-trend-bar"><i style="width:' + pct + '%"></i></div>'
+      + '<span class="h-trend-val">' + (hours != null ? hours.toFixed(1) + 'h' : '—') + '</span>'
+      + '<span class="h-trend-meds">' + escapeHtml(meds) + '</span></div>';
+  }).join('');
+}
+
+function renderHealthReminders(payload) {
+  const items = payload.reminders || [];
+  const proposals = payload.proposals || [];
+  if (!items.length) {
+    $('healthReminders').innerHTML = '<div class="hint">还没有定时提醒。可以在聊天里说“每天八点提醒我吃药”。</div>';
+  } else {
+    $('healthReminders').innerHTML = items.map((r) =>
+      '<div class="health-reminder"><div><div class="h-title">' + escapeHtml(r.title || '') + '</div>'
+      + '<div class="h-meta">' + escapeHtml(healthRepeatLabel(r)) + ' ' + escapeHtml(r.time || '')
+      + (r.next_fire ? ' · 下次 ' + escapeHtml(r.next_fire) : '') + '</div></div>'
+      + '<button type="button" data-del-reminder="' + escapeHtml(r.id || '') + '">删除</button></div>'
+    ).join('');
+    document.querySelectorAll('#healthReminders [data-del-reminder]').forEach((btn) => {
+      btn.onclick = () => deleteHealthReminder(btn.dataset.delReminder);
+    });
+  }
+  if (!proposals.length) {
+    $('healthProposals').innerHTML = '';
+  } else {
+    $('healthProposals').innerHTML = '<div class="hint" style="margin-top:6px;">待确认的提醒建议</div>' + proposals.map((p) =>
+      '<div class="health-proposal"><div class="h-title">' + escapeHtml(p.title || '') + '</div>'
+      + '<div>' + escapeHtml(healthRepeatLabel(p)) + ' ' + escapeHtml(p.time || '') + '</div>'
+      + (p.reason ? '<div style="margin-top:4px;">' + escapeHtml(p.reason) + '</div>' : '')
+      + '<div class="h-buttons"><button type="button" data-accept-proposal="' + escapeHtml(p.id || '') + '">启用</button>'
+      + '<button type="button" class="dismiss" data-dismiss-proposal="' + escapeHtml(p.id || '') + '">忽略</button></div></div>'
+    ).join('');
+    document.querySelectorAll('#healthProposals [data-accept-proposal]').forEach((btn) => {
+      btn.onclick = () => decideHealthProposal(btn.dataset.acceptProposal, 'accept');
+    });
+    document.querySelectorAll('#healthProposals [data-dismiss-proposal]').forEach((btn) => {
+      btn.onclick = () => decideHealthProposal(btn.dataset.dismissProposal, 'dismiss');
+    });
+  }
+}
+
+async function loadHealth(date) {
+  const { account, access, headers } = healthAuth();
+  if (!account || access.length < 32) return;
+  if (date) healthDate = date;
+  if (!healthDate) healthDate = healthLocalDate(new Date());
+  const stamp = new Date(healthDate + 'T12:00:00');
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+  $('healthDate').textContent = healthDate + ' 周' + weekdays[stamp.getDay()];
+  const q = 'account=' + encodeURIComponent(account);
+  try {
+    const [dayRes, trendRes, remRes] = await Promise.all([
+      fetch('/health/daily?date=' + encodeURIComponent(healthDate) + '&' + q, { headers }),
+      fetch('/health/trends?days=7&' + q, { headers }),
+      fetch('/health/reminders?' + q, { headers }),
+    ]);
+    if (!dayRes.ok) throw new Error('HTTP ' + dayRes.status);
+    const day = await dayRes.json();
+    const trends = trendRes.ok ? await trendRes.json() : { days: [] };
+    const rem = remRes.ok ? await remRes.json() : { reminders: [], proposals: [] };
+    renderHealthDay(day);
+    renderHealthTrends(trends.days || []);
+    renderHealthReminders(rem);
+  } catch (err) {
+    $('healthEvents').innerHTML = '<div class="hint">健康数据加载失败。</div>';
+  }
+}
+
+function shiftHealthDate(delta) {
+  const date = new Date(healthDate + 'T12:00:00');
+  date.setDate(date.getDate() + delta);
+  healthDate = healthLocalDate(date);
+  loadHealth();
+}
+
+async function deleteHealthReminder(id) {
+  const { account, access } = healthAuth();
+  if (!id || !account || access.length < 32) return;
+  if (!confirm('删除这个提醒？')) return;
+  try {
+    const res = await fetch('/health/reminders/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+      body: JSON.stringify({ account, id })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    renderHealthReminders(data);
+  } catch (err) {
+    alert('删除提醒失败：' + (err.message || '未知错误'));
+  }
+}
+
+async function decideHealthProposal(id, decision) {
+  const { account, access } = healthAuth();
+  if (!id || !account || access.length < 32) return;
+  try {
+    const res = await fetch('/health/proposals', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+      body: JSON.stringify({ account, id, decision })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    renderHealthReminders(data);
+  } catch (err) {
+    alert('处理提醒建议失败：' + (err.message || '未知错误'));
+  }
+}
+
+async function loadHealthPeriod(kind) {
+  const { account, access, headers } = healthAuth();
+  if (!account || access.length < 32) return;
+  $('healthPeriodText').textContent = '正在生成分析…';
+  const endpoint = kind === 'weekly' ? '/health/weekly' : '/health/monthly';
+  try {
+    const res = await fetch(endpoint + '?account=' + encodeURIComponent(account), { headers });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    $('healthPeriodText').textContent = (data.analysis || '').trim() || '还没有足够的数据生成这个周期的分析。';
+  } catch (err) {
+    $('healthPeriodText').textContent = '分析生成失败：' + (err.message || '未知错误');
+  }
+}
+
+const _hp = $('healthPrev');
+if (_hp) _hp.onclick = () => shiftHealthDate(-1);
+const _hn = $('healthNext');
+if (_hn) _hn.onclick = () => shiftHealthDate(1);
+const _hd = $('healthDate');
+if (_hd) _hd.onclick = () => { healthDate = healthLocalDate(new Date()); loadHealth(); };
+const _hw = $('healthWeekBtn');
+if (_hw) _hw.onclick = () => loadHealthPeriod('weekly');
+const _hm = $('healthMonthBtn');
+if (_hm) _hm.onclick = () => loadHealthPeriod('monthly');
 
 restoreTranscript();
 syncTranscriptFromServer(true);
