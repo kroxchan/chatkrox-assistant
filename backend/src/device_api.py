@@ -29,6 +29,73 @@ import voice_ws
 
 BIND_PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'device_bind.html')
 
+# Active voice connections by account, used by the reminder scheduler.
+# Each entry: {'device_id', 'ws', 'session', 'last_seen'}
+_connections = {}
+
+
+def _register_connection(account_id, device_id, ws, session):
+    entries = _connections.setdefault(account_id, [])
+    entries[:] = [e for e in entries if not e['ws'].closed and e['ws'] is not ws]
+    entries.append({'device_id': device_id, 'ws': ws, 'session': session, 'last_seen': time.time()})
+
+
+def _unregister_connection(account_id, ws):
+    entries = _connections.get(account_id) or []
+    entries[:] = [e for e in entries if e['ws'] is not ws]
+    if not entries:
+        _connections.pop(account_id, None)
+
+
+def _pick_connection(account_id):
+    entries = [e for e in (_connections.get(account_id) or []) if not e['ws'].closed]
+    if not entries:
+        _connections.pop(account_id, None)
+        return None
+    entries.sort(key=lambda e: e.get('last_seen', 0), reverse=True)
+    return entries[0]
+
+
+async def push_reminder_text(account_id, text, title=''):
+    """Speak a reminder on the account's most recently active device.
+
+    Returns True when the audio was handed to a live socket. The caller
+    (health scheduler) retries offline devices while the reminder is fresh.
+    """
+    conn = _pick_connection(account_id)
+    if not conn:
+        return False
+    session = conn['session']
+    ws = conn['ws']
+    if ws.closed:
+        return False
+    if session.worker and not session.worker.done():
+        return False
+    lock = getattr(session, '_push_lock', None)
+    if lock is None:
+        lock = asyncio.Lock()
+        session._push_lock = lock
+    async with lock:
+        if ws.closed or (session.worker and not session.worker.done()):
+            return False
+        try:
+            # Take a generation snapshot and bump it so any late audio from an
+            # older turn is ignored, while keeping our own sends valid.
+            session.generation += 1
+            session._reset_audio_encoder()
+            await session._dev_send({'type': 'tts', 'state': 'start', 'source': 'reminder'})
+            await session._dev_send({'type': 'tts', 'state': 'sentence_start', 'text': text})
+            pcm = await session._synthesize(text)
+            if pcm:
+                await session._send_audio(pcm, None, flush=True)
+            await session._dev_send({'type': 'tts', 'state': 'stop'})
+            print(f'/device reminder pushed account={account_id} len={len(pcm)}', flush=True)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            print(f'/device reminder push failed: {type(exc).__name__}', flush=True)
+            return False
+
+
 # --- simple per-IP failure limiter for /chatkrox/bind ---------------------
 _bind_failures = {}
 BIND_FAIL_LIMIT = 20
@@ -321,6 +388,7 @@ async def device_voice_handler(request):
                         'audio_params': {'format': 'opus', 'sample_rate': 24000,
                                          'channels': 1, 'frame_duration': 60},
                     }, ensure_ascii=False))
+                    _register_connection(account_id, device_id, ws, session)
                 elif kind == 'listen':
                     state = payload.get('state')
                     mode = payload.get('mode')
@@ -391,6 +459,7 @@ async def device_voice_handler(request):
             elif message.type == web.WSMsgType.ERROR:
                 break
     finally:
+        _unregister_connection(account_id, ws)
         report(force=True)
         session.abort_turn()
         if session.worker and not session.worker.done():
