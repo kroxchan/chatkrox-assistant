@@ -55,7 +55,8 @@ async def health_day_handler(request):
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', date):
         return web.json_response({'error': 'bad_date'}, status=400)
     current = health_store.read_day(aid, date)
-    if health_store.day_has_data(current['meta']) and not current.get('analysis'):
+    stale = bool((current['meta'].get('analysis_meta') or {}).get('stale'))
+    if health_store.day_has_data(current['meta']) and (not current.get('analysis') or stale):
         try:
             await health_analysis.generate_daily(aid, date)
         except Exception as exc:  # noqa: BLE001
@@ -69,7 +70,8 @@ async def health_today_handler(request):
         return web.json_response({'error': 'account_required'}, status=400)
     date = health_store.today_str()
     current = health_store.read_day(aid, date)
-    if health_store.day_has_data(current['meta']) and not current.get('analysis'):
+    stale = bool((current['meta'].get('analysis_meta') or {}).get('stale'))
+    if health_store.day_has_data(current['meta']) and (not current.get('analysis') or stale):
         try:
             await health_analysis.generate_daily(aid, date)
         except Exception as exc:  # noqa: BLE001
