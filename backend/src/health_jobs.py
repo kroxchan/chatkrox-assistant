@@ -90,6 +90,8 @@ async def _deliver_due(now):
                 pass
             print(f'/health reminder delivered account={aid} id={rem["id"]}', flush=True)
         else:
+            if rem.get('last_result') != 'offline':
+                print(f'/health reminder offline account={aid} id={rem["id"]}', flush=True)
             reminders.mark_fired(aid, rem['id'], 'offline', now)
             if now_ts - due_ts > 600:
                 reminders.advance_missed(aid, rem['id'], now)
