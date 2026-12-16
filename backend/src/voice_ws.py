@@ -741,6 +741,22 @@ async def stats_handler(request):
     return json_utf8(accounts.metrics_summary(days=days, account=account))
 
 
+async def history_handler(request):
+    """Shared chat transcript for one account (web + ESP32 both write here)."""
+    account = request.query.get('account', '').strip()
+    if not account.startswith('acct_'):
+        return web.json_response({'error': 'account_required'}, status=400)
+    try:
+        limit = int(request.query.get('limit', '80'))
+    except ValueError:
+        limit = 80
+    try:
+        messages = accounts.recent_messages(account, limit)
+    except Exception as exc:  # noqa: BLE001
+        return web.json_response({'error': 'history_failed', 'detail': type(exc).__name__}, status=500)
+    return json_utf8({'account': account, 'messages': messages})
+
+
 async def account_handler(request):
     """Identity, usage and persona for one account; POST updates the persona."""
     if request.method == 'POST':
