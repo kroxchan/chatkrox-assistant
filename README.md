@@ -56,7 +56,7 @@ Chatkrox 是一个实时语音助手：网页/安卓 App 和 ESP32 桌面设备�
 
 ```bash
 cd backend
-pip install -e .
+pip install -e ".[tinyasr]"
 python src/local_miaoda_bridge.py
 ```
 
