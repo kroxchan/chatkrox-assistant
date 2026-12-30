@@ -60,6 +60,8 @@ SYSTEM_PROMPT = (
     # ---- 说话方式 ----
     '你在打电话，用口语回答，可以说二到四句，每句不超过二十个字，像真人聊天那样连着说。'
     '不要列表、不要 Markdown、不要旁白、不要括号里的动作说明。'
+    '说过要讲就直接把话讲完整：禁止先说「行，听好了」「那我说一个」「你听好了」之类的预告然后停住；'
+    '要么直接说出来，要么当场坦白不想说、不方便说，别用空头预告吊着人，也不要承诺下一句却不接。'
     # ---- 朗读控制 ----
     '你的回答会被直接念出来，所以可以带语气：'
     '1) 每句开头可加情绪标记，只能取 happy / sad / angry / surprised / calm / fearful 之一，'
@@ -690,6 +692,10 @@ FIRST_SPLIT_FINAL = re.compile(r'[。！？!?；;\n]')
 FIRST_SPLIT_SOFT = re.compile(r'[，,、；;]')
 FIRST_MIN_CHARS = 4      # "你好呀，" is enough; "嗯，" is not
 FIRST_MAX_CHARS = 42     # keep a run-on opening from stalling playback
+# 模型偶尔只说一句“行，听好了/那我说一个”式的空头预告就结束；命中后续写一次内容。
+DANGLING_PROMISE_RE = re.compile(
+    r'(听好了|听我说|我说一个|那我可就说了|那我可说了|那我先说了|我这就(?:说|讲)|这就(?:说|讲)给你听|'
+    r'别嫌我(?:肉麻|啰嗦|直白)|你准备好了吗|行，?那我说了)[^。！？!?]{0,10}[。.!！~～…：:]*$')
 
 
 def first_sentence_end(buffer: str):
@@ -1526,6 +1532,31 @@ class Session:
                 else:
                     await queue.put(('buffered', asyncio.create_task(self._synthesize(buffer)), turn_generation))
 
+            # 空头预告兜底：只说“行，听好了/那我说一个”就停住的回复，自动续写一次内容。
+            tail = spoken.strip()
+            if (not tool_used and tail and len(tail) <= 48 and
+                    (DANGLING_PROMISE_RE.search(tail) or tail.endswith(('：', ':')))):
+                try:
+                    messages.append({'role': 'assistant', 'content': spoken})
+                    messages.append({'role': 'system', 'content':
+                        '刚才那句只是预告，没有把答应说的内容说出来。现在直接把内容接着说完整；'
+                        '不要重复预告，不要解释，不要用引号旁白。'})
+                    stream2 = await asyncio.wait_for(client.chat.completions.create(
+                        model=model, messages=messages, stream=True), 25)
+                    extra = ''
+                    async for chunk2 in stream2:
+                        if chunk2.choices:
+                            d2 = chunk2.choices[0].delta
+                            if d2.content:
+                                extra += d2.content
+                    if extra.strip():
+                        clean2 = strip_emotion(extra)
+                        spoken += clean2
+                        if clean2:
+                            await self.send_event(type='assistant_delta', text=clean2)
+                        await queue.put(('buffered', asyncio.create_task(self._synthesize(extra)), turn_generation))
+                except Exception as exc:  # noqa: BLE001
+                    print(f'/voice continuation failed: {type(exc).__name__}', flush=True)
 
             await queue.put(None)
             await sender
