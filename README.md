@@ -17,7 +17,8 @@ Chatkrox 是一个实时语音助手：网页/安卓 App 和 ESP32 桌面设备�
             └──────────────┬────────────────────┘
                            ▼
               local_miaoda_bridge.py（aiohttp）
-                VAD → SenseVoice ASR → DeepSeek
+                VAD → TinyASR ASR → DeepSeek
+                     （可切回 SenseVoice / Whisper）
                      ├─ web_search（Tavily）
                      ├─ search_history（SQLite）
                      └─ MiniMax TTS（流式）
@@ -41,7 +42,7 @@ Chatkrox 是一个实时语音助手：网页/安卓 App 和 ESP32 桌面设备�
 - **同一账号，多端互通**：一个激活码对应一个账号。网页、App、ESP32 看到同一份会话历史，共享人设、长期记忆、摘要和配额。
 - **共享会话**：设备端和网页端使用同一个 `session`；网页右上角「新会话」会同时刷新两端上下文。
 - **设备绑定**：开发板屏幕显示六位码，在网页绑定页输入激活码和六位码即可绑定；支持查看已绑定设备、解绑换绑。
-- **实时语音**：SenseVoice-Small 识别，DeepSeek 生成，MiniMax 流式语音合成；支持打断、语气词和声音情绪。
+- **实时语音**：TinyASR（简体中文 INT4 语言包，约 35.5 MiB，自带 VAD / 标点 / 断句）识别，DeepSeek 生成，MiniMax 流式语音合成；支持打断、语气词和声音情绪。SenseVoice-Small 与 Whisper-base 保留为可选/回退后端。
 - **记忆**：账号级事实与摘要、每轮对话记录、按关键词检索历史记录（`search_history`）。
 - **联网搜索**：Tavily，带当前时间、`time_range`、日期和来源信息；结果按相关度过滤。
 - **模型可选**：默认 `deepseek-chat`；在「设置 → 自定义设置 → DeepSeek 模型」可填 `deepseek-v4-pro`（自动关闭思考以适配语音链路）。
@@ -59,7 +60,7 @@ pip install -e .
 python src/local_miaoda_bridge.py
 ```
 
-要求 Python 3.10–3.14。ASR 使用 SenseVoice-Small int8 ONNX（`model.int8.onnx` + `tokens.txt`，由 `SENSEVOICE_ONNX_DIR` 指定）；核心依赖为 `sherpa-onnx`、`openai`、`edge-tts`、`aiohttp`、`av`、`numpy`。
+要求 Python 3.12–3.14（默认的 TinyASR Python 绑定要求 3.12+；仅用 SenseVoice/Whisper 回退时 3.10+ 也可）。ASR 默认使用 TinyASR 简体中文包（`zh.tzf.gz` + `silero_vad.onnx.gz`，由 `TINYASR_MODEL` / `TINYASR_VAD` 指定，约 36.5 MiB）；`ASR_BACKEND` 可切换为 `sensevoice`（228 MB ONNX）或 `whisper`（faster-whisper base）。核心依赖为 `openai`、`edge-tts`、`aiohttp`、`av`、`numpy`，默认识别需额外安装 `tinyasr>=0.2.0`。选型对比见 [backend/README.md 的「识别模型」](backend/README.md#识别模型)。
 
 最小环境变量：
 
@@ -72,7 +73,9 @@ export VOICE_EXTRA_HOSTS=voice.example.com:8787
 export VOICE_ALLOWED_ORIGINS=https://voice.example.com:8787
 export VOICE_PRESET_FILE=/path/to/preset.json
 export VOICE_STATE_DIR=/path/to/state
-export SENSEVOICE_ONNX_DIR=/path/to/sensevoice-onnx
+export TINYASR_MODEL=/path/to/tinyasr/zh.tzf.gz
+export TINYASR_VAD=/path/to/tinyasr/silero_vad.onnx.gz
+export TINYASR_LANGUAGE=zh-Hans        # 可选：zh-Hans（默认）/ zh-Hant
 export DEEPSEEK_MODEL=deepseek-chat
 ```
 

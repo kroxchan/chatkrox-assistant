@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "chatkrox-voice"
 version = "0.1.0"
-description = "Realtime Chinese voice assistant: WSS + PCM, SenseVoice, DeepSeek, MiniMax TTS"
+description = "Realtime Chinese voice assistant: WSS + PCM, TinyASR (SenseVoice/Whisper fallback), DeepSeek, MiniMax TTS"
 requires-python = ">=3.10,<3.15"
 dependencies = [
   # 主链路实际需要的
@@ -19,6 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+tinyasr = ["tinyasr>=0.2.0"]
 whisper = ["faster-whisper==1.2.1", "huggingface-hub>=0.30,<3"]
 livekit = [
   "livekit-agents==1.9.1",

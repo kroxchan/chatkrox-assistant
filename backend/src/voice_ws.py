@@ -2,7 +2,7 @@
 
 Browser captures 16 kHz mono PCM and streams it over wss://<host>/voice, which
 survives carrier-grade NAT because it is plain HTTPS traffic through the tunnel.
-Pipeline: energy VAD -> Whisper -> DeepSeek (stream) -> MiniMax or edge-tts.
+Pipeline: energy VAD -> ASR (TinyASR default; SenseVoice / Whisper fallback) -> DeepSeek (stream) -> MiniMax or edge-tts.
 """
 import asyncio
 import html
@@ -355,9 +355,37 @@ async def get_sensevoice():
     return _sensevoice
 
 
+_tinyasr = None
+_tinyasr_lock = asyncio.Lock()
+_tinyasr_run_lock = asyncio.Lock()
+
+
+async def get_tinyasr():
+    """TinyASR (int4 Zipformer language pack) loaded locally with its bundled Silero VAD."""
+    global _tinyasr
+    async with _tinyasr_lock:
+        if _tinyasr is None:
+            from tinyasr import Model
+            model_path = os.getenv('TINYASR_MODEL', '')
+            vad_path = os.getenv('TINYASR_VAD', '')
+            if not (os.path.isfile(model_path) and os.path.isfile(vad_path)):
+                raise RuntimeError('tinyasr_model_missing')
+            threads = max(1, min(4, (os.cpu_count() or 4) - 2))
+            _tinyasr = await asyncio.to_thread(
+                Model, model_path, vad=vad_path, offline=True, threads=threads)
+    return _tinyasr
+
+
 async def warmup():
     """Preload the configured ASR model so the first call does not stall."""
-    if os.getenv('ASR_BACKEND', 'whisper').lower() == 'sensevoice':
+    backend = os.getenv('ASR_BACKEND', 'tinyasr').lower()
+    if backend == 'tinyasr':
+        try:
+            await get_tinyasr()
+            print('/voice asr: tinyasr ready', flush=True)
+        except Exception as exc:  # noqa: BLE001
+            print(f'/voice asr warmup failed: {type(exc).__name__} {exc}', flush=True)
+    elif backend == 'sensevoice':
         try:
             await get_sensevoice()
             print('/voice asr: sensevoice ready', flush=True)
@@ -1238,7 +1266,34 @@ class Session:
 
     async def transcribe(self, pcm: bytes) -> str:
         samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
-        backend = os.getenv('ASR_BACKEND', 'whisper').lower()
+        backend = os.getenv('ASR_BACKEND', 'tinyasr').lower()
+        if backend == 'tinyasr':
+            try:
+                ta = await get_tinyasr()
+                language = os.getenv('TINYASR_LANGUAGE', 'zh-Hans')
+
+                def run_ta():
+                    import tempfile
+                    import wave
+                    fd, path = tempfile.mkstemp(suffix='.wav', prefix='chatkrox-asr-')
+                    os.close(fd)
+                    try:
+                        with wave.open(path, 'wb') as w:
+                            w.setnchannels(1)
+                            w.setsampwidth(2)
+                            w.setframerate(SR_IN)
+                            w.writeframes(pcm)
+                        return ta.transcribe(path, language=language).text
+                    finally:
+                        try:
+                            os.remove(path)
+                        except OSError:
+                            pass
+
+                async with _tinyasr_run_lock:
+                    return clean_asr_text(await asyncio.to_thread(run_ta))
+            except Exception as exc:  # noqa: BLE001
+                print(f'/voice tinyasr failed, falling back to whisper: {type(exc).__name__} {exc}', flush=True)
         if backend == 'sensevoice':
             try:
                 sv = await get_sensevoice()

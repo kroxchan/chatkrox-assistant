@@ -17,7 +17,7 @@ backend/
   pyproject.toml
   src/
     local_miaoda_bridge.py   入口：读环境变量、挂路由、启动（LiveKit 路径可选）
-    voice_ws.py              主链路：VAD / SenseVoice / DeepSeek / MiniMax / 记忆 / 搜索 / 提示词
+    voice_ws.py              主链路：VAD / TinyASR（SenseVoice/Whisper 回退）/ DeepSeek / MiniMax / 记忆 / 搜索 / 提示词
     device_api.py            设备 v1：bootstrap / bind 页 / activate 兼容 / Opus WS / 设备 VAD / 统计日志
     devices.py               设备注册表（devices.json：身份、六位码、设备 token）
     accounts.py              账号、激活、记忆、每日配额、指标
@@ -37,8 +37,9 @@ cd backend
 pip install -e .
 ```
 
-核心依赖只有 `sherpa-onnx`、`openai`、`edge-tts`、`aiohttp`、`av`、`numpy`。
-`local_miaoda_bridge.py` 在 import 阶段不再强制依赖 LiveKit / faster-whisper；
+核心依赖有 `openai`、`edge-tts`、`aiohttp`、`av`、`numpy`；默认识别后端 TinyASR 需要
+`pip install -e ".[tinyasr]"`（`tinyasr>=0.2.0`，Python 3.12+）。`sherpa-onnx` 仍保留给
+SenseVoice 回退路径；`local_miaoda_bridge.py` 在 import 阶段不强制依赖 LiveKit / faster-whisper；
 需要旧的 `/token`（LiveKit 房间）时再装：
 
 ```bash
@@ -49,9 +50,48 @@ pip install -e ".[livekit,whisper]"
 
 ### 识别模型
 
-`sherpa-onnx` 的 SenseVoice int8 ONNX（`model.int8.onnx` + `tokens.txt`，约 228 MB），
-从 `csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17` 取。目录由
-`SENSEVOICE_ONNX_DIR` 指定。默认 `ASR_BACKEND=sensevoice`。
+默认 `ASR_BACKEND=tinyasr`，使用 [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)
+（[dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) 引擎）的简体中文 INT4 语言包：
+`zh.tzf.gz`（35.5 MiB）+ `silero_vad.onnx.gz`（1.8 MiB）。模型文件不随仓库分发，放到本地后用
+`TINYASR_MODEL` / `TINYASR_VAD` 指向；`TINYASR_LANGUAGE` 默认 `zh-Hans`（繁体包用 `zh-Hant`）。
+Python 绑定来自 PyPI `tinyasr==0.2.0`（要求 Python 3.12+；官方 wheel 覆盖 Linux x86_64 与 macOS arm64，
+Windows 需要用 Rust 工具链从源码构建，本项目 Windows 部署即如此安装）。
+
+获取与校验（SHA-256）：
+
+- `zh.tzf.gz`：37,248,441 字节，`5c381dab6ed388ac485c957835e3fe0d67edaebf00c98163b0666dabab478eea`
+- `silero_vad.onnx.gz`：1,936,861 字节，`4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13`
+
+```bash
+hf download TelegramMessenger/TinyASR models/zh.tzf.gz models/silero_vad.onnx.gz --local-dir ./tinyasr
+```
+（国内可把域名换成 `hf-mirror.com`；上游 `tinyasr` 的 `models.json` 指向
+`raw.githubusercontent.com/dkaraush/tinyasr/<commit>/models/`，内容相同。）
+
+#### 为什么换 TinyASR（与旧模型对比）
+
+| 对比项 | TinyASR 中文包（新默认） | SenseVoice-Small int8 ONNX（旧默认） | Whisper-base（旧回退） |
+| --- | --- | --- | --- |
+| 体积 | 35.5 MiB 压缩包（INT4 Zipformer） | 228 MB ONNX + tokens | 138.5 MB（faster-whisper int8） |
+| 官方中文基准 | 简中 FLEURS WER 10.0、Common Voice 17 WER 13.1；繁中 FLEURS WER 9.0 | 无同口径公开数字 | 无同口径公开数字 |
+| 本机 TTS 小样（4 句，16k 单声道） | CER 4.65%，0.29 s/句 | CER 4.65%，0.29 s/句 | CER 10.16%，1.63 s/句 |
+| 自带能力 | Silero VAD、标点、时间戳、断句、流式与二次完整上下文、tinylid 语种识别 | 标点、ITN、情感、50+ 语种 | 多语种；base 中文标点/数字不稳定 |
+| 内存（上游标称） | 约 100–120 MiB | 未测（ONNX Runtime 加载 228 MB 权重） | 未测 |
+| 许可 | 引擎/Python 绑定/模型按发行包 `NOTICE.md` 为 GPL-3.0-or-later（HF 模型卡标 apache-2.0，口径不一致，按更保守的 GPL-3.0-or-later 处理） | 上游模型许可单独获取 | MIT |
+
+**选型理由**：相对旧 README 的 Whisper-base 路径，TinyASR 更准（小样 CER 4.65% 对 10.16%）、
+平均快约 5.6 倍，且自带标点、VAD 和断句；相对线上原来的 SenseVoice-Small，本机小样准确率持平
+（同文同错）、单句延迟相当，但模型体积小约 6.4 倍、内存更低，一个 35.5 MiB 中文包即可运行，
+需要繁体或其它语种时换对应语言包即可（75 种语言 / 38 个包）。这也是把 TinyASR 设为默认、
+SenseVoice 与 Whisper 保留为回退的原因。
+
+> 说明：以上 TTS 小样只是部署机冒烟，不代表所有场景；公开基准里 TinyASR 的简体中文
+> FLEURS WER 为 10.0（Apple Speech 9.2），并不是全面碾压大模型，嘈杂环境的真实准确率
+> 仍需以实际录音评估为准。CER 计算未做数字/汉字数字归一，三个模型同样计入。
+
+回退：`ASR_BACKEND=sensevoice` + `SENSEVOICE_ONNX_DIR`（`model.int8.onnx` + `tokens.txt`，约 228 MB，
+来自 `csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`）；或 `ASR_BACKEND=whisper` +
+`WHISPER_MODEL`。TinyASR 缺模型或转写失败时，代码会记录日志并回退到 Whisper。
 
 ## 运行
 
@@ -67,8 +107,11 @@ export VOICE_ALLOWED_ORIGINS=https://voice.example.com:8787
 export VOICE_PRESET_FILE=$PWD/../deploy/preset.json
 export VOICE_CODES_FILE=$PWD/../deploy/activation_codes.txt
 export VOICE_STATE_DIR=$PWD/../deploy/state
-export SENSEVOICE_ONNX_DIR=/path/to/sensevoice-onnx
-export ASR_BACKEND=sensevoice
+export ASR_BACKEND=tinyasr
+export TINYASR_MODEL=/path/to/tinyasr/zh.tzf.gz
+export TINYASR_VAD=/path/to/tinyasr/silero_vad.onnx.gz
+export TINYASR_LANGUAGE=zh-Hans
+# 回退模式：ASR_BACKEND=sensevoice + SENSEVOICE_ONNX_DIR，或 ASR_BACKEND=whisper + WHISPER_MODEL
 export DEEPSEEK_MODEL=deepseek-chat
 export VOICE_DEVICE_VAD_FLOOR=0.004           # 设备专用 VAD
 export VOICE_DEVICE_VAD_MULT=1.5

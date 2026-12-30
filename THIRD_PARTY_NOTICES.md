@@ -19,15 +19,17 @@ Chatkrox 自己实现或主导适配的是产品层：仅含两入口的桌面�
 
 | 组件 | 用途 | 许可 / 说明 |
 | --- | --- | --- |
-| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | SenseVoice 推理 | Apache-2.0 |
-| SenseVoice-Small（ONNX 模型） | 语音识别模型 | 由 FunAudioLLM/SenseVoice 发布；模型文件不随仓库分发，需按上游模型许可单独获取 |
+| [tinyasr](https://github.com/dkaraush/tinyasr) 引擎 + [tinyasr-python](https://pypi.org/project/tinyasr/) 0.2.0 绑定 | 默认语音识别（INT4 Zipformer 语言包，自带 Silero VAD、标点与断句） | GPL-3.0-or-later（上游仓库与发行包 `LICENSE` / `NOTICE.md`）；Hugging Face 模型卡标 apache-2.0，口径不一致，按更保守的 GPL-3.0-or-later 处理。许可文本见 `licenses/tinyasr-*` |
+| [TinyASR 中文语言包 `zh.tzf.gz` + Silero VAD](https://huggingface.co/TelegramMessenger/TinyASR) | 语音识别模型 / VAD（模型文件不随仓库分发） | 发行包 `NOTICE.md`：识别器按 GPL-3.0-or-later，训练数据主要为 [YODAS v3](https://huggingface.co/datasets/espnet/yodas3)（CC BY 3.0）；Hugging Face 模型卡另标 apache-2.0；Silero VAD 为 MIT（`licenses/tinyasr-LICENSE-SILERO.txt`） |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | SenseVoice 回退推理 | Apache-2.0 |
+| SenseVoice-Small（ONNX 模型） | 可选回退语音识别模型 | 由 FunAudioLLM/SenseVoice 发布；模型文件不随仓库分发，需按上游模型许可单独获取 |
 | [openai](https://github.com/openai/openai-python) | DeepSeek / OpenAI 兼容 API 客户端 | Apache-2.0 |
 | [aiohttp](https://github.com/aio-libs/aiohttp) | HTTP / WebSocket 服务端 | Apache-2.0 AND MIT |
 | [PyAV (`av`)](https://github.com/PyAV-Org/PyAV) / FFmpeg | 音频 Opus 编解码 | PyAV 为 BSD-3-Clause；PyPI wheel 内嵌 FFmpeg 的许可取决于构建配置（可能是 LGPL/GPL），分发前需核对所用 wheel 的声明 |
 | [numpy](https://numpy.org/) | 音频数值处理 | BSD-3-Clause |
 | [PyYAML](https://pyyaml.org/) | 健康日记 front matter 解析 | MIT |
 | [edge-tts](https://github.com/rany2/edge-tts) | 可选 TTS 兜底 | LGPL-3.0-only；使用时还受其调用的微软在线语音服务条款约束 |
-| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) / huggingface-hub | 可选 Whisper 识别路径 | MIT / Apache-2.0 |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) / huggingface-hub | 可选 Whisper 回退识别路径 | MIT / Apache-2.0 |
 | livekit-agents、livekit、livekit-api、livekit-plugins-openai、livekit-plugins-silero | 可选旧 LiveKit 路径（`pip install -e ".[livekit]"`） | 以各包随发行版本附带的许可为准（当前为 Apache-2.0） |
 
 外部托管服务：DeepSeek API、MiniMax API、Tavily Search API，以及 edge-tts 使用的微软语音服务。这些服务不随仓库分发，使用时遵循各自的服务条款和数据处理政策。
@@ -36,4 +38,4 @@ Chatkrox 自己实现或主导适配的是产品层：仅含两入口的桌面�
 
 ## 自研部分
 
-除固件中列出的产品层工作外，`backend/` 的 VAD、SenseVoice/DeepSeek/MiniMax 集成、账号/设备/记忆/会话/搜索，以及网页 PWA 的入口与设置界面由 Chatkrox 实现。
+除固件中列出的产品层工作外，`backend/` 的 VAD、TinyASR/SenseVoice/Whisper 接入与 DeepSeek/MiniMax 集成、账号/设备/记忆/会话/搜索，以及网页 PWA 的入口与设置界面由 Chatkrox 实现。
