@@ -23,7 +23,8 @@ SR_IN = 16000          # browser -> server
 SR_OUT = 24000         # server -> browser
 FRAME_MS = 64
 MIN_SPEECH_S = 0.3
-SILENCE_HANG_S = 1.0
+SILENCE_HANG_S = float(os.getenv('VOICE_SILENCE_HANG_S', '1.2'))
+UTTERANCE_SETTLE_S = float(os.getenv('VOICE_UTTERANCE_SETTLE_S', '0.8'))
 MAX_SEGMENT_S = 25.0
 VPAD_THRESHOLD = 0.012
 NOISE_MIN, NOISE_MAX = 0.006, 0.085   # bounds for the background-level estimate
@@ -1135,6 +1136,11 @@ class Session:
         self.tavily_key = ''
         self.tts_queue = None
         self._thinking_sent = False
+        # Utterance assembly: VAD-closed pieces are merged; one reply is produced only
+        # after the speaker has stayed quiet for UTTERANCE_SETTLE_S.
+        self.utterance_pcm = bytearray()
+        self._utterance_version = 0
+        self._settle_task: asyncio.Task | None = None
         # --- device (Opus) support, additive ---
         self.audio_format = 'pcm'      # 'pcm' for browsers, 'opus' for ESP32
         self._opus_enc = None
@@ -1203,6 +1209,65 @@ class Session:
         self.speaking = False
         self.silence = 0.0
 
+    def clear_utterance(self):
+        """Drop any not-yet-committed utterance pieces and the settle timer."""
+        self.utterance_pcm.clear()
+        self._utterance_version += 1
+        if self._settle_task is not None and not self._settle_task.done():
+            self._settle_task.cancel()
+        self._settle_task = None
+
+    def _interrupt_reply(self):
+        w = getattr(self, 'worker', None)
+        if w is not None and not w.done():
+            self.aborted = True
+            w.cancel()
+
+    def submit_segment(self, segment: bytes, immediate: bool = False):
+        """Queue one VAD-closed speech piece; merge pieces until the speaker is really done.
+
+        Natural pauses can make the energy VAD close a sentence early. Pieces that arrive
+        before the settle window elapses (or while the user is speaking again) are appended
+        to the same utterance and sent to STT once, so the reply answers the whole thought.
+        """
+        if not segment:
+            return
+        self._interrupt_reply()
+        self.utterance_pcm.extend(segment)
+        self._utterance_version += 1
+        if self._settle_task is not None and not self._settle_task.done():
+            self._settle_task.cancel()
+        self._settle_task = None
+        if immediate:
+            pcm = bytes(self.utterance_pcm)
+            self.utterance_pcm.clear()
+            print(f'/voice utterance commit {len(pcm) / 2 / SR_IN:.2f}s (immediate)', flush=True)
+            self.worker = asyncio.create_task(self.handle_segment(pcm))
+            return
+        version = self._utterance_version
+        self._settle_task = asyncio.create_task(self._settle_then_start(version))
+
+    async def _settle_then_start(self, version: int):
+        try:
+            quiet = 0.0
+            while True:
+                await asyncio.sleep(0.05)
+                if version != self._utterance_version:
+                    return
+                if self.speaking:
+                    quiet = 0.0
+                    continue
+                quiet += 0.05
+                if quiet >= UTTERANCE_SETTLE_S:
+                    break
+            pcm = bytes(self.utterance_pcm)
+            self.utterance_pcm.clear()
+            if pcm:
+                print(f'/voice utterance commit {len(pcm) / 2 / SR_IN:.2f}s', flush=True)
+                self.worker = asyncio.create_task(self.handle_segment(pcm))
+        except asyncio.CancelledError:
+            return
+
     def feed(self, pcm: bytes) -> bytes | None:
         """Append audio; return a finished speech segment (s16le) when one ends."""
         block = np.frombuffer(pcm, dtype=np.int16)
@@ -1217,6 +1282,8 @@ class Session:
             gate = max(self.vad_floor, self.noise * self.vad_mult)
             if not self.speaking:
                 if level >= gate:
+                    if not self.speaking:
+                        self._interrupt_reply()
                     self.speaking = True
                     self.silence = 0.0
                     self.segment = (np.concatenate([self.segment, block])
@@ -1250,6 +1317,8 @@ class Session:
         self.noise = min(NOISE_MAX, max(NOISE_MIN, self.noise))
         gate = max(self.vad_floor, self.noise * self.vad_mult)
         if level >= gate:
+            if not self.speaking:
+                self._interrupt_reply()
             self.speaking = True
             self.silence = 0.0
             self.segment = np.concatenate([self.segment, block]) if self.segment.size else block.copy()
@@ -1910,6 +1979,7 @@ async def voice_handler(request):
                         session.history = load_history(session.session_id)
                         session.memory_facts = load_memory_facts(session.account)
                         session.reset_buffer()
+                        session.clear_utterance()
                         session._negotiate_audio(payload.get('audio'))
                         authenticated = True
                         if session._ready_audio:
@@ -1926,6 +1996,7 @@ async def voice_handler(request):
                     if session.worker and not session.worker.done():
                         session.worker.cancel()
                     session.reset_buffer()
+                    session.clear_utterance()
                     await session.send_event(type='state', state='listening')
                 elif kind == 'ping':
                     await session.send_event(type='pong')
@@ -1941,11 +2012,10 @@ async def voice_handler(request):
                         continue
                 segment = session.feed(incoming)
                 if segment:
-                    if session.worker and not session.worker.done():
-                        session.aborted = True
-                        session.worker.cancel()
-                    session.worker = asyncio.create_task(session.handle_segment(segment))
+                    session.submit_segment(segment)
     finally:
+        if session._settle_task is not None and not session._settle_task.done():
+            session._settle_task.cancel()
         if session.worker and not session.worker.done():
             session.worker.cancel()
         save_history(session.session_id, session.history)
