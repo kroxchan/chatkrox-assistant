@@ -379,12 +379,9 @@ async def device_voice_handler(request):
         window['samples'] = 0
         window['peak'] = 0
 
-    async def start_segment(pcm):
+    async def start_segment(pcm, immediate=False):
         counters['segments'] += 1
-        if session.worker and not session.worker.done():
-            session.aborted = True
-            session.worker.cancel()
-        session.worker = asyncio.create_task(session.handle_segment(pcm))
+        session.submit_segment(pcm, immediate=immediate)
 
     try:
         async for message in ws:
@@ -421,6 +418,7 @@ async def device_voice_handler(request):
                         listening = True
                         session.aborted = False
                         session.reset_buffer()
+                        session.clear_utterance()
                     elif state == 'stop':
                         listening = False
                         if manual_mode:
@@ -428,19 +426,21 @@ async def device_voice_handler(request):
                             if len(manual_buf) >= voice_ws.MIN_SPEECH_S * voice_ws.SR_IN * 2:
                                 pcm = bytes(manual_buf)
                                 manual_buf.clear()
-                                await start_segment(pcm)
+                                await start_segment(pcm, immediate=True)
                             else:
                                 manual_buf.clear()
                         else:
                             if session.segment.size:
                                 segment = session._close_segment()
                                 if segment:
-                                    await start_segment(segment)
+                                    await start_segment(segment, immediate=True)
                     elif state == 'detect':
                         # wake word: reset buffers, never treat it as a question
                         session.reset_buffer()
+                        session.clear_utterance()
                 elif kind == 'abort':
                     session.abort_turn()
+                    session.clear_utterance()
                     manual_buf.clear()
                     listening = False
                 elif kind == 'goodbye':
@@ -481,6 +481,7 @@ async def device_voice_handler(request):
         print(f'/device ws close account={account_id} device={device_id}', flush=True)
         report(force=True)
         session.abort_turn()
+        session.clear_utterance()
         if session.worker and not session.worker.done():
             session.worker.cancel()
         voice_ws.save_history(session.session_id, session.history)
