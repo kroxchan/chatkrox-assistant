@@ -119,7 +119,9 @@ python src/local_miaoda_bridge.py
 ```
 
 其它可选项：`VOICE_PRESET_FILE`、`DEEPSEEK_TOOL_MODEL`、`TTS_SPEED`、
-`VOICE_DAILY_TURNS`（默认 200）、`VOICE_TRIAL_TURNS`（默认 30）、`VOICE_DEVICE_VAD_*`。
+`VOICE_DAILY_TURNS`（默认 200）、`VOICE_TRIAL_TURNS`（默认 30）、`VOICE_DEVICE_VAD_*`、
+`VOICE_SILENCE_HANG_S`（VAD 判停静音阈值，默认 1.2 秒）、`VOICE_UTTERANCE_SETTLE_S`
+（多段合并的静默窗口，默认 0.8 秒；期间再次开口会并回同一句）。
 
 ### 不进仓库的文件
 
